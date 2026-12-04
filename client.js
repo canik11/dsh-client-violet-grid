@@ -1,13 +1,13 @@
 /**
- * Violet Grid — a digital "small squares + hex glyphs" theme for DSH.
+ * Violet Grid — a living digital-grid theme for DSH.
  *
- * The theme owns two things:
- *   1. an overlay canvas painted inside the conversation column;
- *   2. the DSH colour tokens, remapped to a deep violet palette.
- *
- * The square/glyph mix is a single setting (0 = all glyphs, 100 = all
- * squares) persisted in localStorage and editable from the bundle page
- * (`plugins.bundle.config`, keyed by the package name).
+ * The theme owns three things:
+ *   1. an animated canvas backdrop inside the conversation column, painted
+ *      from a drifting noise field: small squares and hex glyphs whose
+ *      brightness breathes, and that react to the pointer (hover glow,
+ *      trails and click ripples);
+ *   2. the DSH colour tokens, remapped to a deep, muted violet palette;
+ *   3. a ratio slider (0 = all glyphs, 100 = all squares) on the bundle page.
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-client-violet-grid',
@@ -18,11 +18,12 @@ window.__ModuleLoader__.load({
     const PACKAGE_ID = '@local/dsh-client-violet-grid';
     const STORAGE_KEY = 'dsh.violet-grid.v1';
     const DEFAULT_RATIO = 50;
+    const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
     const LOCALE = {
       zh: {
         'panel.title': '暗紫数码方格',
-        'panel.desc': '背景由小方格与十六进制字符拼成，拖动滑杆调整两者的比例。',
+        'panel.desc': '背景由小方格与十六进制字符拼成，会缓慢流动；鼠标移动、按下也有响应。拖动滑杆调整两者的比例。',
         'panel.squares': '方格',
         'panel.chars': '字符',
         'panel.ratioAria': '方格与字符的比例',
@@ -31,7 +32,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         'panel.title': 'Violet Grid',
-        'panel.desc': 'The backdrop mixes small squares with hex glyphs; drag the slider to set the mix.',
+        'panel.desc': 'The backdrop mixes small squares with hex glyphs, drifts slowly and reacts to the pointer. Drag the slider to set the mix.',
         'panel.squares': 'Squares',
         'panel.chars': 'Glyphs',
         'panel.ratioAria': 'Squares to glyphs ratio',
@@ -44,61 +45,61 @@ window.__ModuleLoader__.load({
       'body[data-violet-grid="on"] {',
       '  color-scheme: dark;',
       '  background:',
-      '    radial-gradient(1100px 720px at 78% 58%, rgba(96, 58, 176, 0.30), transparent 68%),',
-      '    radial-gradient(900px 600px at 18% 12%, rgba(62, 36, 122, 0.20), transparent 70%),',
-      '    linear-gradient(135deg, #09050f 0%, #120a20 55%, #170d28 100%) !important;',
+      '    radial-gradient(1100px 720px at 78% 58%, rgba(86, 52, 160, 0.18), transparent 68%),',
+      '    radial-gradient(900px 600px at 18% 12%, rgba(52, 30, 104, 0.12), transparent 70%),',
+      '    linear-gradient(135deg, #08040d 0%, #0e0718 55%, #120a20 100%) !important;',
       '  --dsw-alias-bg-base: transparent !important;',
-      '  --dsw-alias-bg-layer-1: rgba(26, 16, 43, 0.72) !important;',
-      '  --dsw-alias-bg-layer-2: rgba(37, 24, 60, 0.78) !important;',
-      '  --dsw-alias-bg-layer-3: rgba(49, 33, 78, 0.82) !important;',
-      '  --dsw-alias-bg-overlay: rgba(15, 9, 26, 0.96) !important;',
-      '  --dsw-specific-sidebar-fill: rgba(15, 9, 26, 0.88) !important;',
-      '  --dsw-alias-label-primary: #f0e9ff !important;',
-      '  --dsw-alias-label-primary-dimmed: #e3d8ff !important;',
-      '  --dsw-alias-label-secondary: #b8a6dd !important;',
-      '  --dsw-alias-label-tertiary: #8b78b4 !important;',
-      '  --dsw-alias-label-caption: #8b78b4 !important;',
+      '  --dsw-alias-bg-layer-1: rgba(22, 15, 36, 0.74) !important;',
+      '  --dsw-alias-bg-layer-2: rgba(31, 21, 50, 0.80) !important;',
+      '  --dsw-alias-bg-layer-3: rgba(41, 29, 66, 0.84) !important;',
+      '  --dsw-alias-bg-overlay: rgba(12, 8, 21, 0.96) !important;',
+      '  --dsw-specific-sidebar-fill: rgba(12, 8, 21, 0.90) !important;',
+      '  --dsw-alias-label-primary: #e9e1f7 !important;',
+      '  --dsw-alias-label-primary-dimmed: #dbd0f0 !important;',
+      '  --dsw-alias-label-secondary: #ac9ccb !important;',
+      '  --dsw-alias-label-tertiary: #82709e !important;',
+      '  --dsw-alias-label-caption: #82709e !important;',
       '  --dsw-alias-label-primary-inverted: #14101f !important;',
-      '  --dsw-alias-border-l1: rgba(164, 134, 230, 0.22) !important;',
-      '  --dsw-alias-border-l2-darkmode-thin: rgba(164, 134, 230, 0.30) !important;',
-      '  --dsw-alias-border-l2: rgba(164, 134, 230, 0.36) !important;',
-      '  --dsw-alias-border-l3: rgba(164, 134, 230, 0.46) !important;',
-      '  --dsw-alias-brand-primary: #8a5cf6 !important;',
-      '  --dsw-alias-brand-text: #f0e9ff !important;',
-      '  --dsw-alias-brand-primary-new-colorprimary-new-color: #8a5cf6 !important;',
-      '  --dsw-alias-button-primary-fill: #7548e8 !important;',
-      '  --dsw-alias-button-primary-hover: #8f68ff !important;',
-      '  --dsw-alias-button-info-fill: #8a5cf6 !important;',
-      '  --dsw-alias-button-info-hover: #a37dff !important;',
-      '  --dsw-alias-state-business-primary: #a37dff !important;',
+      '  --dsw-alias-border-l1: rgba(150, 124, 214, 0.20) !important;',
+      '  --dsw-alias-border-l2-darkmode-thin: rgba(150, 124, 214, 0.26) !important;',
+      '  --dsw-alias-border-l2: rgba(150, 124, 214, 0.32) !important;',
+      '  --dsw-alias-border-l3: rgba(150, 124, 214, 0.42) !important;',
+      '  --dsw-alias-brand-primary: #7f55e8 !important;',
+      '  --dsw-alias-brand-text: #e9e1f7 !important;',
+      '  --dsw-alias-brand-primary-new-colorprimary-new-color: #7f55e8 !important;',
+      '  --dsw-alias-button-primary-fill: #6a41d8 !important;',
+      '  --dsw-alias-button-primary-hover: #7f5ce8 !important;',
+      '  --dsw-alias-button-info-fill: #7f55e8 !important;',
+      '  --dsw-alias-button-info-hover: #9672f2 !important;',
+      '  --dsw-alias-state-business-primary: #9672f2 !important;',
       '  --dsw-alias-state-error-primary: #ff6e9c !important;',
       '  --dsw-alias-state-success-primary: #5fe0c0 !important;',
       '  --dsw-alias-state-warn-primary: #ffc46b !important;',
-      '  --dsw-alias-state-idle-primary: #7c6aa6 !important;',
-      '  --dsw-alias-interactive-bg-hover: rgba(138, 92, 246, 0.16) !important;',
-      '  --dsw-alias-interactive-bg-active: rgba(138, 92, 246, 0.24) !important;',
-      '  --dsw-alias-interactive-bg-hover-solid: rgba(49, 33, 78, 0.92) !important;',
-      '  --dsw-alias-button-elevated-fill: rgba(37, 24, 60, 0.95) !important;',
-      '  --dsw-alias-button-floating-fill: rgba(49, 33, 78, 0.95) !important;',
-      '  --dsw-alias-button-floating-hover: rgba(66, 46, 102, 0.98) !important;',
-      '  --dsw-alias-bg-module-platform: rgba(37, 24, 60, 0.90) !important;',
-      '  --dsw-alias-bg-multi-select: rgba(49, 33, 78, 0.90) !important;',
-      '  --dsw-alias-bg-document-preview: rgba(26, 16, 43, 0.90) !important;',
-      '  --dsw-specific-bubble: rgba(52, 34, 88, 0.82) !important;',
-      '  --dsw-specific-input-major: rgba(20, 12, 34, 0.84) !important;',
-      '  --dsw-specific-menu: rgba(32, 21, 52, 0.97) !important;',
-      '  --dsw-specific-selector: rgba(37, 24, 60, 0.94) !important;',
-      '  --dsw-menu-surface-fill: rgba(32, 21, 52, 0.97) !important;',
-      '  --dsw-alias-menu-icon: #b8a6dd !important;',
-      '  --dsw-alias-menu-group-header-fill: rgba(49, 33, 78, 0.80) !important;',
-      '  --dsw-alias-markdown-citation: rgba(37, 24, 60, 0.88) !important;',
-      '  --dsw-alias-markdown-code-block-banner: rgba(26, 16, 43, 0.92) !important;',
-      '  --dsw-alias-markdown-code-block: rgba(20, 12, 34, 0.92) !important;',
-      '  --dsw-alias-markdown-code-segment-selected: rgba(49, 33, 78, 0.95) !important;',
-      '  --dsw-alias-markdown-code-segment-unselected: rgba(26, 16, 43, 0.92) !important;',
-      '  --dsw-alias-markdown-inline-code: rgba(49, 33, 78, 0.95) !important;',
-      '  --dsw-alias-markdown-placeholder: rgba(26, 16, 43, 0.92) !important;',
-      '  --dsw-alias-markdown-tag: rgba(49, 33, 78, 0.95) !important;',
+      '  --dsw-alias-state-idle-primary: #74649c !important;',
+      '  --dsw-alias-interactive-bg-hover: rgba(127, 85, 232, 0.14) !important;',
+      '  --dsw-alias-interactive-bg-active: rgba(127, 85, 232, 0.22) !important;',
+      '  --dsw-alias-interactive-bg-hover-solid: rgba(41, 29, 66, 0.92) !important;',
+      '  --dsw-alias-button-elevated-fill: rgba(31, 21, 50, 0.95) !important;',
+      '  --dsw-alias-button-floating-fill: rgba(41, 29, 66, 0.95) !important;',
+      '  --dsw-alias-button-floating-hover: rgba(56, 39, 88, 0.98) !important;',
+      '  --dsw-alias-bg-module-platform: rgba(31, 21, 50, 0.90) !important;',
+      '  --dsw-alias-bg-multi-select: rgba(41, 29, 66, 0.90) !important;',
+      '  --dsw-alias-bg-document-preview: rgba(22, 15, 36, 0.90) !important;',
+      '  --dsw-specific-bubble: rgba(44, 30, 74, 0.80) !important;',
+      '  --dsw-specific-input-major: rgba(17, 11, 29, 0.84) !important;',
+      '  --dsw-specific-menu: rgba(28, 19, 46, 0.97) !important;',
+      '  --dsw-specific-selector: rgba(31, 21, 50, 0.94) !important;',
+      '  --dsw-menu-surface-fill: rgba(28, 19, 46, 0.97) !important;',
+      '  --dsw-alias-menu-icon: #ac9ccb !important;',
+      '  --dsw-alias-menu-group-header-fill: rgba(41, 29, 66, 0.80) !important;',
+      '  --dsw-alias-markdown-citation: rgba(31, 21, 50, 0.88) !important;',
+      '  --dsw-alias-markdown-code-block-banner: rgba(22, 15, 36, 0.92) !important;',
+      '  --dsw-alias-markdown-code-block: rgba(17, 11, 29, 0.92) !important;',
+      '  --dsw-alias-markdown-code-segment-selected: rgba(41, 29, 66, 0.95) !important;',
+      '  --dsw-alias-markdown-code-segment-unselected: rgba(22, 15, 36, 0.92) !important;',
+      '  --dsw-alias-markdown-inline-code: rgba(41, 29, 66, 0.95) !important;',
+      '  --dsw-alias-markdown-placeholder: rgba(22, 15, 36, 0.92) !important;',
+      '  --dsw-alias-markdown-tag: rgba(41, 29, 66, 0.95) !important;',
       '}',
       'body[data-violet-grid="on"] > #root { background: transparent !important; }',
       'body[data-violet-grid="on"] #root [data-pane="conversation"],',
@@ -114,7 +115,7 @@ window.__ModuleLoader__.load({
       '  position: relative;',
       '}',
       'body[data-violet-grid="on"] > [role="dialog"][aria-modal="true"][class*="_overlay"] {',
-      '  background: #0b0614 !important;',
+      '  background: #0a0612 !important;',
       '}',
       '.vg-backdrop {',
       '  position: absolute;',
@@ -122,7 +123,7 @@ window.__ModuleLoader__.load({
       '  inset: 0;',
       '  overflow: hidden;',
       '  pointer-events: none;',
-      '  background: #0b0614;',
+      '  background: #080410;',
       '}',
       '.vg-backdrop__canvas {',
       '  position: absolute;',
@@ -131,49 +132,33 @@ window.__ModuleLoader__.load({
       '  width: 100%;',
       '  height: 100%;',
       '}',
-      '.vg-backdrop__scan {',
-      '  position: absolute;',
-      '  left: 0;',
-      '  right: 0;',
-      '  top: -34%;',
-      '  height: 34%;',
-      '  background: linear-gradient(180deg, transparent, rgba(170, 120, 255, 0.05) 38%, rgba(196, 158, 255, 0.10) 50%, rgba(170, 120, 255, 0.05) 62%, transparent);',
-      '  animation: vg-scan 12s linear infinite;',
-      '}',
-      '@keyframes vg-scan {',
-      '  0% { transform: translateY(0); }',
-      '  100% { transform: translateY(400%); }',
-      '}',
-      '@media (prefers-reduced-motion: reduce) {',
-      '  .vg-backdrop__scan { display: none; animation: none; }',
-      '}',
       '.vg-panel {',
       '  margin: 14px 0 6px;',
       '  padding: 18px 20px 16px;',
-      '  border: 1px solid rgba(164, 134, 230, 0.24);',
+      '  border: 1px solid rgba(150, 124, 214, 0.22);',
       '  border-radius: 14px;',
-      '  background: linear-gradient(150deg, rgba(39, 25, 64, 0.82), rgba(18, 11, 31, 0.88));',
-      '  color: var(--dsw-alias-label-primary, #f0e9ff);',
+      '  background: linear-gradient(150deg, rgba(33, 22, 54, 0.82), rgba(16, 10, 27, 0.88));',
+      '  color: var(--dsw-alias-label-primary, #e9e1f7);',
       '  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);',
       '}',
       '.vg-panel__head { display: flex; gap: 14px; align-items: flex-start; }',
       '.vg-panel__glyph { display: grid; grid-template-columns: repeat(2, 9px); gap: 4px; padding-top: 4px; }',
-      '.vg-panel__glyph span { display: block; width: 9px; height: 9px; background: #8a5cf6; box-shadow: 0 0 9px rgba(138, 92, 246, 0.65); }',
-      '.vg-panel__glyph span:nth-child(2) { background: transparent; border: 1px solid #8a5cf6; box-shadow: none; }',
-      '.vg-panel__glyph span:nth-child(3) { background: transparent; border: 1px solid rgba(138, 92, 246, 0.55); box-shadow: none; }',
+      '.vg-panel__glyph span { display: block; width: 9px; height: 9px; background: #7f55e8; box-shadow: 0 0 9px rgba(127, 85, 232, 0.55); }',
+      '.vg-panel__glyph span:nth-child(2) { background: transparent; border: 1px solid #7f55e8; box-shadow: none; }',
+      '.vg-panel__glyph span:nth-child(3) { background: transparent; border: 1px solid rgba(127, 85, 232, 0.55); box-shadow: none; }',
       '.vg-panel__title { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.02em; }',
-      '.vg-panel__desc { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #b8a6dd); }',
+      '.vg-panel__desc { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #ac9ccb); }',
       '.vg-panel__row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }',
-      '.vg-panel__tag { flex: none; min-width: 66px; font-family: "Cascadia Code", "Consolas", monospace; font-size: 12px; color: var(--dsw-alias-label-secondary, #b8a6dd); }',
+      '.vg-panel__tag { flex: none; min-width: 66px; font-family: "Cascadia Code", "Consolas", monospace; font-size: 12px; color: var(--dsw-alias-label-secondary, #ac9ccb); }',
       '.vg-panel__tag + .vg-panel__tag { text-align: right; }',
-      '.vg-panel__range { flex: 1 1 auto; accent-color: #8a5cf6; height: 4px; cursor: pointer; }',
-      '.vg-panel__range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #8a5cf6, #c4a4ff); }',
-      '.vg-panel__range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 2px solid #c4a4ff; border-radius: 50%; background: #1b102c; box-shadow: 0 0 10px rgba(138, 92, 246, 0.8); }',
-      '.vg-panel__range::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #8a5cf6, #c4a4ff); }',
-      '.vg-panel__range::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid #c4a4ff; border-radius: 50%; background: #1b102c; box-shadow: 0 0 10px rgba(138, 92, 246, 0.8); }',
+      '.vg-panel__range { flex: 1 1 auto; accent-color: #7f55e8; height: 4px; cursor: pointer; }',
+      '.vg-panel__range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #6a41d8, #a684ff); }',
+      '.vg-panel__range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 2px solid #a684ff; border-radius: 50%; background: #18102a; box-shadow: 0 0 10px rgba(127, 85, 232, 0.7); }',
+      '.vg-panel__range::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #6a41d8, #a684ff); }',
+      '.vg-panel__range::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid #a684ff; border-radius: 50%; background: #18102a; box-shadow: 0 0 10px rgba(127, 85, 232, 0.7); }',
       '.vg-panel__meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }',
-      '.vg-panel__hint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary, #8b78b4); }',
-      '.vg-panel__reset { flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 18px; color: var(--dsw-alias-brand-primary, #8a5cf6); cursor: pointer; }',
+      '.vg-panel__hint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary, #82709e); }',
+      '.vg-panel__reset { flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 18px; color: var(--dsw-alias-brand-primary, #7f55e8); cursor: pointer; }',
       '.vg-panel__reset:hover { text-decoration: underline; }',
     ].join('\n');
 
@@ -217,8 +202,19 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /* ------------------------------------------------------------------ */
+    /* field maths                                                         */
+    /* ------------------------------------------------------------------ */
+
     const GLYPHS = '0123456789ABCDEFHJKLMNPRSTUVWXYZ<>/\\|+=*#';
     const CELL = 24;
+    const TAU = Math.PI * 2;
+    const SPRITE = 24;
+    const SPRITE_FONT = '600 14px "Cascadia Code", "Consolas", "SFMono-Regular", monospace';
+    const SQ_INK = 'rgb(148, 110, 216)';
+    const SQ_HOT = 'rgb(214, 190, 255)';
+    // 30 fps is enough for a slow field and keeps the main thread quiet.
+    const FRAME_MS = 33;
 
     function hash2(x, y, seed) {
       let n = Math.imul(x + 1, 0x27d4eb2d) ^ Math.imul(y + 1, 0x165667b1) ^ Math.imul(seed + 1, 0x9e3779b1);
@@ -228,87 +224,52 @@ window.__ModuleLoader__.load({
       return (n >>> 0) / 4294967296;
     }
 
-    function paint(canvas, ratio) {
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      if (width < 2 || height < 2) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
+    function noise2(x, y) {
+      const xi = Math.floor(x);
+      const yi = Math.floor(y);
+      const xf = x - xi;
+      const yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf);
+      const v = yf * yf * (3 - 2 * yf);
+      const a = hash2(xi, yi, 7);
+      const b = hash2(xi + 1, yi, 7);
+      const c = hash2(xi, yi + 1, 7);
+      const d = hash2(xi + 1, yi + 1, 7);
+      return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+    }
+
+    function fbm2(x, y) {
+      return noise2(x, y) * 0.55
+        + noise2(x * 2.13 + 7.31, y * 2.13 + 3.17) * 0.30
+        + noise2(x * 4.37 + 11.71, y * 4.37 + 5.93) * 0.15;
+    }
+
+    function makeGlyphSprite(glyph, fill) {
+      const canvas = document.createElement('canvas');
+      canvas.width = SPRITE;
+      canvas.height = SPRITE;
       const context = canvas.getContext('2d');
-      if (context === null) return;
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const base = context.createLinearGradient(0, 0, width, height);
-      base.addColorStop(0, '#0a0512');
-      base.addColorStop(0.55, '#140b24');
-      base.addColorStop(1, '#1b0f2e');
-      context.fillStyle = base;
-      context.fillRect(0, 0, width, height);
-
-      const haze = context.createRadialGradient(
-        width * 0.72, height * 0.62, 0,
-        width * 0.72, height * 0.62, Math.max(width, height) * 0.72,
-      );
-      haze.addColorStop(0, 'rgba(124, 74, 214, 0.22)');
-      haze.addColorStop(0.55, 'rgba(73, 38, 130, 0.10)');
-      haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      context.fillStyle = haze;
-      context.fillRect(0, 0, width, height);
-
-      const shade = context.createLinearGradient(0, 0, 0, height);
-      shade.addColorStop(0, 'rgba(5, 2, 10, 0.46)');
-      shade.addColorStop(0.5, 'rgba(5, 2, 10, 0.12)');
-      shade.addColorStop(1, 'rgba(5, 2, 10, 0.40)');
-      context.fillStyle = shade;
-      context.fillRect(0, 0, width, height);
-
-      const columns = Math.ceil(width / CELL) + 1;
-      const rows = Math.ceil(height / CELL) + 1;
-      const squareChance = ratio / 100;
+      context.font = SPRITE_FONT;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
-
-      for (let row = 0; row < rows; row += 1) {
-        for (let column = 0; column < columns; column += 1) {
-          const x = column * CELL + CELL / 2;
-          const y = row * CELL + CELL / 2;
-          if (hash2(column, row, 11) < squareChance) {
-            const hollow = hash2(column, row, 83) < 0.30;
-            const size = 3 + hash2(column, row, 23) * 4.6;
-            const alpha = 0.16 + hash2(column, row, 31) * 0.48;
-            const hot = hash2(column, row, 43) > 0.92;
-            const ink = hot ? 'rgba(222, 196, 255, ' : 'rgba(146, 102, 226, ';
-            context.fillStyle = ink + alpha.toFixed(3) + ')';
-            context.strokeStyle = ink + alpha.toFixed(3) + ')';
-            if (hot) {
-              context.shadowColor = 'rgba(168, 118, 255, 0.85)';
-              context.shadowBlur = 6;
-            }
-            if (hollow) {
-              context.lineWidth = 1;
-              context.strokeRect(x - size / 2, y - size / 2, size, size);
-            } else {
-              context.fillRect(x - size / 2, y - size / 2, size, size);
-            }
-            context.shadowBlur = 0;
-          } else {
-            const glyph = GLYPHS.charAt(Math.floor(hash2(column, row, 57) * GLYPHS.length));
-            const size = 9 + hash2(column, row, 61) * 3.4;
-            const alpha = 0.07 + hash2(column, row, 67) * 0.22;
-            const hot = hash2(column, row, 71) > 0.94;
-            context.font = '600 ' + size.toFixed(1) + 'px "Cascadia Code", "Consolas", "SFMono-Regular", monospace';
-            context.fillStyle = hot ? 'rgba(212, 182, 255, ' + (alpha + 0.12).toFixed(3) + ')' : 'rgba(150, 122, 196, ' + alpha.toFixed(3) + ')';
-            if (hot) {
-              context.shadowColor = 'rgba(176, 128, 255, 0.8)';
-              context.shadowBlur = 4;
-            }
-            context.fillText(glyph, x, y);
-            context.shadowBlur = 0;
-          }
-        }
-      }
+      context.fillStyle = fill;
+      context.fillText(glyph, SPRITE / 2, SPRITE / 2 + 0.5);
+      return canvas;
     }
+
+    function buildGlyphAtlas() {
+      const atlas = { base: [], hot: [] };
+      for (let index = 0; index < GLYPHS.length; index += 1) {
+        const glyph = GLYPHS.charAt(index);
+        atlas.base.push(makeGlyphSprite(glyph, 'rgb(150, 122, 196)'));
+        atlas.hot.push(makeGlyphSprite(glyph, 'rgb(216, 192, 255)'));
+      }
+      return atlas;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* animated renderer                                                   */
+    /* ------------------------------------------------------------------ */
 
     const COLUMN_SELECTORS = ['[data-pane="conversation"]', '[class*="centerCol"]'];
 
@@ -320,6 +281,270 @@ window.__ModuleLoader__.load({
       return null;
     }
 
+    class Renderer {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.context = canvas.getContext('2d');
+        this.width = 0;
+        this.height = 0;
+        this.dpr = 1;
+        this.cells = [];
+        this.atlas = buildGlyphAtlas();
+        this.ratio = state.ratio;
+        this.pointer = { x: -9999, y: -9999, active: false };
+        this.ripples = [];
+        this.startedAt = performance.now();
+        this.lastFrameTime = 0;
+        this.raf = 0;
+        this.reduced = typeof window.matchMedia === 'function'
+          && window.matchMedia(MOTION_QUERY).matches;
+
+        this.onPointerMove = (event) => {
+          if (this.reduced) return;
+          const rect = this.canvas.getBoundingClientRect();
+          const x = event.clientX - rect.left;
+          const y = event.clientY - rect.top;
+          this.pointer.x = x;
+          this.pointer.y = y;
+          this.pointer.active = true;
+          const now = performance.now();
+          this.pointerSeenAt = now;
+          if (now - this.lastTrail > 60) {
+            this.lastTrail = now;
+            this.pushRipple(x, y, 0.16, now);
+          }
+        };
+        this.onPointerDown = (event) => {
+          if (this.reduced) return;
+          const rect = this.canvas.getBoundingClientRect();
+          this.pushRipple(event.clientX - rect.left, event.clientY - rect.top, 0.62, performance.now());
+        };
+        this.onPointerLeave = () => {
+          this.pointer.active = false;
+        };
+        this.onVisibility = () => {
+          if (document.hidden) this.stop();
+          else this.start();
+        };
+        this.lastTrail = 0;
+        this.pointerSeenAt = -1e9;
+      }
+
+      pushRipple(x, y, strength, now) {
+        this.ripples.push({ x, y, strength, t0: now });
+        if (this.ripples.length > 10) this.ripples.splice(0, this.ripples.length - 10);
+      }
+
+      resize() {
+        const width = this.canvas.clientWidth;
+        const height = this.canvas.clientHeight;
+        if (width < 2 || height < 2) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.width = width;
+        this.height = height;
+        this.dpr = dpr;
+        this.canvas.width = Math.max(1, Math.round(width * dpr));
+        this.canvas.height = Math.max(1, Math.round(height * dpr));
+        this.buildCells();
+      }
+
+      buildCells() {
+        const cells = [];
+        const columns = Math.ceil(this.width / CELL) + 1;
+        const rows = Math.ceil(this.height / CELL) + 1;
+        for (let row = 0; row < rows; row += 1) {
+          for (let column = 0; column < columns; column += 1) {
+            cells.push({
+              x: column * CELL + CELL / 2,
+              y: row * CELL + CELL / 2,
+              squareNoise: hash2(column, row, 11),
+              hollow: hash2(column, row, 83) < 0.30,
+              sizeSquare: 3 + hash2(column, row, 23) * 4.6,
+              alphaSeed: 0.10 + hash2(column, row, 31) * 0.44,
+              hot: hash2(column, row, 43) > 0.92,
+              glyph: Math.floor(hash2(column, row, 57) * GLYPHS.length),
+              sizeGlyph: 9 + hash2(column, row, 61) * 3.4,
+              phase: hash2(column, row, 67) * TAU,
+              speed: 0.45 + hash2(column, row, 71) * 0.55,
+            });
+          }
+        }
+        this.cells = cells;
+        this.columns = columns;
+        this.rows = rows;
+      }
+
+      start() {
+        if (!this.canvas.isConnected) return;
+        this.resize();
+        window.addEventListener('pointermove', this.onPointerMove, { passive: true });
+        window.addEventListener('pointerdown', this.onPointerDown, { passive: true });
+        document.addEventListener('pointerleave', this.onPointerLeave);
+        document.addEventListener('visibilitychange', this.onVisibility);
+        if (this.reduced) {
+          this.draw(performance.now());
+          return;
+        }
+        if (this.raf !== 0) return;
+        this.lastFrameTime = 0;
+        this.raf = window.requestAnimationFrame((now) => this.frame(now));
+      }
+
+      stop() {
+        if (this.raf !== 0) {
+          window.cancelAnimationFrame(this.raf);
+          this.raf = 0;
+        }
+      }
+
+      frame(now) {
+        if (now - this.lastFrameTime >= FRAME_MS) {
+          this.lastFrameTime = now;
+          this.draw(now);
+        }
+        this.raf = window.requestAnimationFrame((next) => this.frame(next));
+      }
+
+      draw(now) {
+        const width = this.width;
+        const height = this.height;
+        if (width < 2 || height < 2) return;
+        const context = this.context;
+        const dpr = this.dpr;
+        context.setTransform(dpr, 0, 0, dpr, 0, 0);
+        context.globalAlpha = 1;
+        const t = (now - this.startedAt) / 1000;
+        const squareChance = this.ratio / 100;
+
+        /* ground */
+        const base = context.createLinearGradient(0, 0, width, height);
+        base.addColorStop(0, '#08040e');
+        base.addColorStop(0.55, '#0e0719');
+        base.addColorStop(1, '#120a20');
+        context.fillStyle = base;
+        context.fillRect(0, 0, width, height);
+
+        /* two drifting violet hazes */
+        const hx1 = width * (0.68 + 0.06 * Math.sin(t * 0.11));
+        const hy1 = height * (0.58 + 0.08 * Math.cos(t * 0.09));
+        const haze1 = context.createRadialGradient(hx1, hy1, 0, hx1, hy1, Math.max(width, height) * 0.70);
+        haze1.addColorStop(0, 'rgba(108, 68, 188, 0.13)');
+        haze1.addColorStop(0.55, 'rgba(58, 32, 104, 0.05)');
+        haze1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        context.fillStyle = haze1;
+        context.fillRect(0, 0, width, height);
+
+        const hx2 = width * (0.20 + 0.05 * Math.cos(t * 0.13 + 2.0));
+        const hy2 = height * (0.30 + 0.06 * Math.sin(t * 0.10 + 1.2));
+        const haze2 = context.createRadialGradient(hx2, hy2, 0, hx2, hy2, Math.max(width, height) * 0.55);
+        haze2.addColorStop(0, 'rgba(78, 46, 146, 0.08)');
+        haze2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        context.fillStyle = haze2;
+        context.fillRect(0, 0, width, height);
+
+        /* vignette */
+        const shade = context.createLinearGradient(0, 0, 0, height);
+        shade.addColorStop(0, 'rgba(4, 2, 8, 0.46)');
+        shade.addColorStop(0.5, 'rgba(4, 2, 8, 0.12)');
+        shade.addColorStop(1, 'rgba(4, 2, 8, 0.40)');
+        context.fillStyle = shade;
+        context.fillRect(0, 0, width, height);
+
+        /* glyph cells */
+        const cells = this.cells;
+        const pointer = this.pointer;
+        const ripples = this.ripples;
+        const atlas = this.atlas;
+        for (let index = 0; index < cells.length; index += 1) {
+          const cell = cells[index];
+          const x = cell.x;
+          const y = cell.y;
+
+          // slow breathing field: a drifting cloud modulates every cell
+          const cloud = fbm2(x * 0.0062 + t * 0.045, y * 0.0062 + t * 0.032);
+          const breath = 0.80 + 0.20 * Math.sin(t * 0.8 + cell.phase);
+          let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath;
+
+          // pointer aura
+          if (pointer.active) {
+            const dx = x - pointer.x;
+            const dy = y - pointer.y;
+            const distance2 = dx * dx + dy * dy;
+            if (distance2 < 57600) {
+              const influence = 1 - distance2 / 57600;
+              alpha += influence * influence * 0.30;
+            }
+          }
+
+          // click / trail ripples: a bright ring travelling outwards
+          for (let index2 = 0; index2 < ripples.length; index2 += 1) {
+            const ripple = ripples[index2];
+            const age = (now - ripple.t0) / 1000;
+            if (age > 1.7) continue;
+            const radius = age * 165;
+            const dx = x - ripple.x;
+            const dy = y - ripple.y;
+            const reach = radius + 46;
+            if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const band = Math.exp(-((distance - radius) / 32) * ((distance - radius) / 32));
+            if (band > 0.015) {
+              alpha += ripple.strength * band * Math.exp(-age * 1.8);
+            }
+          }
+
+          if (alpha < 0.02) continue;
+          context.globalAlpha = Math.min(0.85, alpha);
+
+          if (cell.squareNoise < squareChance) {
+            const size = cell.sizeSquare;
+            if (cell.hollow) {
+              context.strokeStyle = cell.hot ? SQ_HOT : SQ_INK;
+              context.lineWidth = 1;
+              context.strokeRect(x - size / 2, y - size / 2, size, size);
+            } else {
+              context.fillStyle = cell.hot ? SQ_HOT : SQ_INK;
+              context.fillRect(x - size / 2, y - size / 2, size, size);
+            }
+          } else {
+            const evolving = Math.floor(t * 0.55 + cell.phase);
+            const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
+            const glyphSize = cell.sizeGlyph;
+            const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
+            context.drawImage(sprite, x - glyphSize / 2, y - glyphSize / 2, glyphSize, glyphSize);
+          }
+        }
+        context.globalAlpha = 1;
+
+        /* soft glow that follows the cursor */
+        if (pointer.active && now - this.pointerSeenAt < 800) {
+          const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 210);
+          glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
+          glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
+          glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          context.fillStyle = glow;
+          context.fillRect(0, 0, width, height);
+        }
+
+        // trim expired ripples
+        if (this.ripples.length > 0) {
+          this.ripples = this.ripples.filter((ripple) => (now - ripple.t0) / 1000 < 1.7);
+        }
+      }
+
+      dispose() {
+        this.stop();
+        window.removeEventListener('pointermove', this.onPointerMove);
+        window.removeEventListener('pointerdown', this.onPointerDown);
+        document.removeEventListener('pointerleave', this.onPointerLeave);
+        document.removeEventListener('visibilitychange', this.onVisibility);
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* backdrop host                                                       */
+    /* ------------------------------------------------------------------ */
+
     class Backdrop {
       constructor() {
         this.root = document.createElement('div');
@@ -329,19 +554,24 @@ window.__ModuleLoader__.load({
         this.canvas = document.createElement('canvas');
         this.canvas.className = 'vg-backdrop__canvas';
         this.root.appendChild(this.canvas);
-        const scan = document.createElement('div');
-        scan.className = 'vg-backdrop__scan';
-        this.root.appendChild(scan);
 
+        this.renderer = new Renderer(this.canvas);
+        this.renderer.pointerSeenAt = -1e9;
         this.mounted = false;
-        this.unsubscribe = subscribe(() => this.repaint());
-        this.onResize = () => this.repaint();
+
+        this.unsubscribe = subscribe(() => {
+          this.renderer.ratio = state.ratio;
+        });
+        this.onResize = () => {
+          this.renderer.resize();
+          if (this.renderer.reduced) this.renderer.draw(performance.now());
+        };
 
         this.placed = new MutationObserver(() => this.mount());
         this.placed.observe(document.body, { childList: true, subtree: true });
 
         this.resizeObserver = typeof ResizeObserver === 'function'
-          ? new ResizeObserver(() => this.repaint())
+          ? new ResizeObserver(() => this.onResize())
           : null;
 
         this.mount();
@@ -357,7 +587,7 @@ window.__ModuleLoader__.load({
         document.body.dataset.violetGrid = 'on';
         if (!this.mounted) {
           this.mounted = true;
-          this.repaint();
+          this.renderer.start();
         }
       }
 
@@ -378,16 +608,12 @@ window.__ModuleLoader__.load({
         else document.documentElement.style.colorScheme = this.savedColorScheme;
       }
 
-      repaint() {
-        if (!this.mounted || !this.root.isConnected) return;
-        paint(this.canvas, state.ratio);
-      }
-
       dispose() {
         this.unsubscribe();
         this.placed.disconnect();
         window.removeEventListener('resize', this.onResize);
         if (this.resizeObserver !== null) this.resizeObserver.disconnect();
+        this.renderer.dispose();
         this.root.remove();
         delete document.body.dataset.violetGrid;
         this.restoreDarkScheme();
