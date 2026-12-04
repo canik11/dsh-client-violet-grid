@@ -75,6 +75,7 @@ window.__ModuleLoader__.load({
         'panel.speedAria': '默认流动速度',
         'panel.color': '背景色',
         'panel.colorAria': '选择背景颜色',
+        'panel.transparent': '透明',
         'panel.hint': '改动即时生效，并保存在本机浏览器里。忙碌时按思考强度再加速（off×2、low×3、high×4、max×5）。',
         'panel.reset': '恢复五五开',
       },
@@ -88,6 +89,7 @@ window.__ModuleLoader__.load({
         'panel.speedAria': 'Default flow speed',
         'panel.color': 'Backdrop',
         'panel.colorAria': 'Pick the background color',
+        'panel.transparent': 'Transparent',
         'panel.hint': 'Changes apply immediately and are saved in this browser. Busy sessions accelerate by reasoning effort (off×2, low×3, high×4, max×5).',
         'panel.reset': 'Reset to 50/50',
       },
@@ -212,10 +214,14 @@ window.__ModuleLoader__.load({
       '.vg-panel__hint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary, #82709e); }',
       '.vg-panel__reset { flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 18px; color: var(--dsw-alias-brand-primary, #7f55e8); cursor: pointer; }',
       '.vg-panel__reset:hover { text-decoration: underline; }',
-      '.vg-panel__color { flex: 1 1 auto; height: 24px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 8px; background: transparent; cursor: pointer; }',
+      '.vg-panel__color { flex: 0 0 118px; height: 24px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 8px; background: transparent; cursor: pointer; }',
       '.vg-panel__color::-webkit-color-swatch-wrapper { padding: 3px; }',
       '.vg-panel__color::-webkit-color-swatch { border: 0; border-radius: 5px; }',
       '.vg-panel__color::-moz-color-swatch { border: 0; border-radius: 5px; }',
+      '.vg-panel__swatches { display: inline-flex; flex: 1 1 auto; gap: 5px; justify-content: flex-end; }',
+      '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
+      '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
+      '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
     ].join('\n');
 
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -225,6 +231,14 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ */
 
     const DEFAULT_COLOR = '#0b0614';
+    const PRESET_COLORS = [
+      { value: DEFAULT_COLOR, label: '紫罗兰' },
+      { value: '#071426', label: '深蓝' },
+      { value: '#160a18', label: '暗粉' },
+      { value: '#06140e', label: '墨绿' },
+      { value: '#170d07', label: '暖棕' },
+      { value: 'transparent', label: '透明' },
+    ];
 
     function rgbOf(color) {
       const hex = color.slice(1);
@@ -254,18 +268,20 @@ window.__ModuleLoader__.load({
     }
 
     function makePalette(color) {
-      const { h, s, l } = hslOf(color);
+      const transparent = color === 'transparent';
+      const { h, s, l } = transparent ? { h: 268, s: 42, l: 12 } : hslOf(color);
       const sat = Math.max(20, s);
       const lum = Math.max(4, l);
       const inkSat = Math.max(34, sat * 0.86);
       return {
+        transparent,
         ink: hslCss(h + 8, inkSat * 0.78, Math.min(66, lum + 36)),
         hot: hslCss(h + 12, inkSat, Math.min(82, lum + 52)),
         sqInk: hslCss(h + 6, inkSat * 0.88, Math.min(64, lum + 34)),
         sqHot: hslCss(h + 10, inkSat, Math.min(80, lum + 48)),
-        bg1: hslCss(h, sat, Math.max(3, lum - 4)),
-        bg2: hslCss(h, sat, lum),
-        bg3: hslCss(h, sat, Math.min(26, lum + 5)),
+        bg1: transparent ? 'rgba(0, 0, 0, 0)' : hslCss(h, sat, Math.max(3, lum - 4)),
+        bg2: transparent ? 'rgba(0, 0, 0, 0)' : hslCss(h, sat, lum),
+        bg3: transparent ? 'rgba(0, 0, 0, 0)' : hslCss(h, sat, Math.min(26, lum + 5)),
         haze: (alpha, light) => hslCss(h + 8, Math.max(36, sat), light, alpha),
       };
     }
@@ -356,7 +372,7 @@ window.__ModuleLoader__.load({
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
-          color: /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : DEFAULT_COLOR,
+          color: /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : (color === 'transparent' ? 'transparent' : DEFAULT_COLOR),
         };
       } catch (error) {
         return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR };
@@ -514,6 +530,18 @@ window.__ModuleLoader__.load({
         this.ratio = state.ratio;
         this.pointer = { x: -9999, y: -9999, active: false };
         this.trail = [];
+        this.particles = [];
+        for (let index = 0; index < 44; index += 1) {
+          this.particles.push({
+            x: hash2(index, 3, 71),
+            y: hash2(index, 9, 13),
+            drift: (hash2(index, 11, 29) - 0.5) * 0.08,
+            speed: 0.5 + hash2(index, 13, 31) * 0.9,
+            size: 0.7 + hash2(index, 17, 37) * 1.8,
+            phase: hash2(index, 19, 41) * Math.PI * 2,
+            shoot: hash2(index, 23, 43) > 0.74,
+          });
+        }
         this.startedAt = performance.now();
         this.lastFrameTime = 0;
         this.raf = 0;
@@ -634,7 +662,7 @@ window.__ModuleLoader__.load({
         const t = (now - this.startedAt) / 1000;
         const busyRunning = busy.running;
         const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 3) : 1;
-        const st = t * (state.speed / 100) * effortFactor;
+        const st = t * (state.speed / 100);
         const squareChance = this.ratio / 100;
         const palette = this.palette;
 
@@ -672,6 +700,39 @@ window.__ModuleLoader__.load({
         context.fillStyle = shade;
         context.fillRect(0, 0, width, height);
 
+        // drifting motes, and sparks that streak across while a session runs
+        const motes = this.particles;
+        for (let index = 0; index < motes.length; index += 1) {
+          const mote = motes[index];
+          const px = ((mote.x + st * mote.drift * 0.10) % 1 + 1) % 1;
+          const py = ((mote.y + st * mote.speed * 0.06) % 1 + 1) % 1;
+          const x = px * width;
+          const y = py * height;
+          const twinkle = 0.5 + 0.5 * Math.sin(st * (busyRunning ? 3.6 : 1.8) + mote.phase);
+          if (mote.shoot && busyRunning) {
+            const angle = st * 0.05 + mote.phase;
+            const dx = Math.cos(angle) * 46;
+            const dy = Math.sin(angle) * 22;
+            const spark = context.createLinearGradient(x, y, x - dx, y - dy);
+            spark.addColorStop(0, palette.hot);
+            spark.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            context.strokeStyle = spark;
+            context.lineWidth = mote.size;
+            context.globalAlpha = 0.20 + twinkle * 0.30;
+            context.beginPath();
+            context.moveTo(x, y);
+            context.lineTo(x - dx, y - dy);
+            context.stroke();
+          } else {
+            context.fillStyle = palette.hot;
+            context.globalAlpha = 0.10 + twinkle * 0.30;
+            context.beginPath();
+            context.arc(x, y, mote.size, 0, Math.PI * 2);
+            context.fill();
+          }
+        }
+        context.globalAlpha = 1;
+
         /* glyph cells */
         const cells = this.cells;
         const pointer = this.pointer;
@@ -682,17 +743,17 @@ window.__ModuleLoader__.load({
           const cell = cells[index];
           const baseX = cell.x;
           const columnPhase = (cell.column * 0.6180339887) % 1;
-          const fall = st * (56 + columnPhase * 78) + columnPhase * span;
+          const fall = st * (80 + columnPhase * 110) * effortFactor + columnPhase * span;
           const baseY = (cell.y + fall) % span;
 
           // slow breathing field: a drifting cloud modulates every cell
           const cloud = fbm2(
-            cell.x * 0.0042 + st * (busyRunning ? 0.20 : 0.11),
-            cell.y * 0.0045 - st * (busyRunning ? 0.15 : 0.08),
+            cell.x * 0.0042 + st * (busyRunning ? 0.24 : 0.14),
+            cell.y * 0.0045 - st * (busyRunning ? 0.18 : 0.10),
           );
-          const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 4.2 : 2.2) + cell.phase * 0.5);
+          const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 4.6 : 2.6) + cell.phase * 0.5);
           const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 1.1) + cell.phase);
-          const sweepSpeed = busyRunning ? 520 : 240;
+          const sweepSpeed = busyRunning ? 620 : 320;
           const sweepWidth = busyRunning ? 64 : 92;
           const sweepAlpha = busyRunning ? 0.38 : 0.26;
           const sweep = Math.exp(-Math.pow(((cell.x + cell.y) - ((st * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
@@ -974,11 +1035,23 @@ window.__ModuleLoader__.load({
             key: 'color-input',
             className: 'vg-panel__color',
             type: 'color',
-            value: color,
+            value: color === 'transparent' ? DEFAULT_COLOR : color,
             'aria-label': translate('panel.colorAria'),
             onChange: (event) => setColor(event.target.value),
           }),
-          h('span', { className: 'vg-panel__tag', key: 'color-right' }, color.toUpperCase()),
+          h('span', { className: 'vg-panel__swatches', key: 'swatches' },
+            PRESET_COLORS.map((preset) => h('button', {
+              key: preset.value,
+              type: 'button',
+              className: 'vg-panel__swatch' + (color === preset.value ? ' is-active' : ''),
+              title: preset.label,
+              'aria-label': preset.label,
+              'data-transparent': preset.value === 'transparent' ? 'true' : undefined,
+              style: preset.value === 'transparent' ? undefined : { background: preset.value },
+              onClick: () => setColor(preset.value),
+            })),
+          ),
+          h('span', { className: 'vg-panel__tag', key: 'color-right' }, color === 'transparent' ? translate('panel.transparent') : color.toUpperCase()),
         ]),
         h('div', { className: 'vg-panel__meta', key: 'meta' }, [
           h('span', { className: 'vg-panel__hint', key: 'hint' }, translate('panel.hint')),
@@ -1001,10 +1074,10 @@ window.__ModuleLoader__.load({
       // the colour block is regenerated whenever the background colour changes
       const themeStyle = document.createElement('style');
       themeStyle.dataset.plugin = PACKAGE_ID + ':theme';
-      themeStyle.textContent = themeCss(state.color);
+      themeStyle.textContent = themeCss(state.color === 'transparent' ? DEFAULT_COLOR : state.color);
       document.head.appendChild(themeStyle);
       const unsubscribeTheme = subscribe(() => {
-        themeStyle.textContent = themeCss(state.color);
+        themeStyle.textContent = themeCss(state.color === 'transparent' ? DEFAULT_COLOR : state.color);
       });
 
       if (typeof ctx.effect === 'function') {
