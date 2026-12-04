@@ -1,316 +1,464 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Violet Grid preview</title>
-<style>
-  :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; background: #08040e; }
-  body {
-    display: grid;
-    grid-template-rows: 1fr auto;
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-    color: #e9e1f7;
-  }
-  #stage { position: relative; overflow: hidden; }
-  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .card {
-    width: min(720px, calc(100vw - 48px));
-    margin: 0 auto -40px;
-    padding: 18px 22px;
-    translate: 0 -120px;
-    border: 1px solid rgba(150, 124, 214, 0.22);
-    border-radius: 16px;
-    background: rgba(16, 10, 27, 0.88);
-    backdrop-filter: blur(14px);
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
-  }
-  .card h1 { margin: 0 0 6px; font-size: 16px; letter-spacing: 0.04em; }
-  .card p { margin: 0 0 16px; font-size: 12px; color: #ac9ccb; line-height: 18px; }
-  .row { display: flex; align-items: center; gap: 14px; }
-  .tag { min-width: 74px; font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; color: #ac9ccb; }
-  .tag:last-child { text-align: right; }
-  input[type="range"] { flex: 1; height: 4px; accent-color: #7f55e8; cursor: pointer; }
-  .hint { margin: 12px 0 0; font-size: 11px; color: #82709e; }
-</style>
-</head>
-<body>
-  <div id="stage"><canvas id="canvas"></canvas></div>
-  <div class="card">
-    <h1>暗紫数码方格 · 预览</h1>
-    <p>背景会缓慢流动；移动鼠标会出现光晕和拖尾，按下鼠标会荡开一圈波纹。拖动滑杆调整小方格与字符的比例。</p>
-    <div class="row">
-      <span class="tag" id="left">方格 50%</span>
-      <input id="ratio" type="range" min="0" max="100" step="1" value="50">
-      <span class="tag" id="right">字符 50%</span>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>暗紫数码方格 · 预览</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #08040e;
+        --panel: rgba(22, 15, 36, 0.88);
+        --ink: #ece5f9;
+        --muted: #9d8fb8;
+        --accent: #9a6cff;
+        --line: rgba(154, 108, 255, 0.28);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+        overflow: hidden;
+      }
+
+      .stage {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 70% 40%, rgba(120, 80, 210, 0.22), transparent 60%),
+          linear-gradient(180deg, #0e0719 0%, #08040e 100%);
+      }
+
+      .stage canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .panel {
+        position: fixed;
+        left: 50%;
+        bottom: 42px;
+        width: min(620px, calc(100vw - 48px));
+        transform: translateX(-50%);
+        padding: 18px 22px 16px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(14px);
+      }
+
+      .panel h1 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+      }
+
+      .panel p {
+        margin: 0 0 14px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+
+      .ratio-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .ratio-row strong {
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+        min-width: 44px;
+        text-align: center;
+      }
+
+      input[type="range"] {
+        flex: 1;
+        accent-color: var(--accent);
+      }
+
+      .footnote {
+        margin-top: 10px;
+        font-size: 11px;
+        color: rgba(157, 143, 184, 0.75);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage" aria-hidden="true">
+      <canvas id="field"></canvas>
     </div>
-    <p class="hint">左边是方格，右边是字符。默认五五开。</p>
-  </div>
-<script>
-  const GLYPHS = '0123456789ABCDEFHJKLMNPRSTUVWXYZ<>/\\|+=*#';
-  const CELL = 24;
-  const TAU = Math.PI * 2;
-  const FRAME_MS = 33;
-  const SQ_INK = 'rgb(148, 110, 216)';
-  const SQ_HOT = 'rgb(214, 190, 255)';
-  const canvas = document.getElementById('canvas');
-  const ctx = canvas.getContext('2d');
-  const input = document.getElementById('ratio');
-  const left = document.getElementById('left');
-  const right = document.getElementById('right');
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  let ratio = 50;
-  let width = 0;
-  let height = 0;
-  let dpr = 1;
-  let cells = [];
-  let raf = 0;
-  let lastFrame = 0;
-  let startedAt = performance.now();
-  const pointer = { x: -9999, y: -9999, active: false };
-  let pointerSeenAt = -1e9;
-  let ripples = [];
-  let lastTrail = 0;
+    <div class="panel">
+      <h1>暗紫数码方格 · 预览</h1>
+      <p>背景一直在缓慢流动。鼠标在画面上移动时，附近的方格和字符会被向两边挤开。</p>
+      <div class="ratio-row">
+        <span>方格 <strong id="square-label">50%</strong></span>
+        <input id="ratio" type="range" min="0" max="100" value="50" />
+        <span>字符 <strong id="glyph-label">50%</strong></span>
+      </div>
+      <div class="footnote">左边是方格，右边是字符，默认五五开。</div>
+    </div>
 
-  function hash2(x, y, seed) {
-    let n = Math.imul(x + 1, 0x27d4eb2d) ^ Math.imul(y + 1, 0x165667b1) ^ Math.imul(seed + 1, 0x9e3779b1);
-    n = Math.imul(n ^ (n >>> 15), 0x85ebca6b);
-    n = Math.imul(n ^ (n >>> 13), 0xc2b2ae35);
-    n ^= n >>> 16;
-    return (n >>> 0) / 4294967296;
-  }
+    <script>
+      (function () {
+        'use strict';
 
-  function noise2(x, y) {
-    const xi = Math.floor(x);
-    const yi = Math.floor(y);
-    const xf = x - xi;
-    const yf = y - yi;
-    const u = xf * xf * (3 - 2 * xf);
-    const v = yf * yf * (3 - 2 * yf);
-    const a = hash2(xi, yi, 7);
-    const b = hash2(xi + 1, yi, 7);
-    const c = hash2(xi, yi + 1, 7);
-    const d = hash2(xi + 1, yi + 1, 7);
-    return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
-  }
+        const GLYPHS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ<>/\\|=+-*:#';
+        const CELL = 24;
+        const FRAME_MS = 33;
+        const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+        const SQ_INK = 'rgb(154, 126, 198)';
+        const SQ_HOT = 'rgb(214, 190, 255)';
+        const GL_INK = 'rgb(146, 118, 192)';
+        const GL_HOT = 'rgb(210, 184, 255)';
 
-  function fbm2(x, y) {
-    return noise2(x, y) * 0.55
-      + noise2(x * 2.13 + 7.31, y * 2.13 + 3.17) * 0.30
-      + noise2(x * 4.37 + 11.71, y * 4.37 + 5.93) * 0.15;
-  }
+        const PUSH_RADIUS = 170;
+        const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
+        const PUSH_MAX = 34;
 
-  function resize() {
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
-    if (width < 2 || height < 2) return;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    const columns = Math.ceil(width / CELL) + 1;
-    const rows = Math.ceil(height / CELL) + 1;
-    cells = [];
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) {
-        cells.push({
-          x: column * CELL + CELL / 2,
-          y: row * CELL + CELL / 2,
-          squareNoise: hash2(column, row, 11),
-          hollow: hash2(column, row, 83) < 0.30,
-          sizeSquare: 3 + hash2(column, row, 23) * 4.6,
-          alphaSeed: 0.10 + hash2(column, row, 31) * 0.44,
-          hot: hash2(column, row, 43) > 0.92,
-          glyph: Math.floor(hash2(column, row, 57) * GLYPHS.length),
-          sizeGlyph: 9 + hash2(column, row, 61) * 3.4,
-          phase: hash2(column, row, 67) * TAU,
+        const canvas = document.getElementById('field');
+        const ratioInput = document.getElementById('ratio');
+        const squareLabel = document.getElementById('square-label');
+        const glyphLabel = document.getElementById('glyph-label');
+
+        function clamp(value, min, max) {
+          return Math.min(max, Math.max(min, value));
+        }
+
+        function hash2(x, y, seed) {
+          let h = (x * 73856093) ^ (y * 19349663) ^ (seed * 83492791);
+          h = (h ^ (h >>> 13)) * 1274126177;
+          h ^= h >>> 16;
+          return (h >>> 0) / 4294967296;
+        }
+
+        function noise2(x, y, seed) {
+          const x0 = Math.floor(x);
+          const y0 = Math.floor(y);
+          const fx = x - x0;
+          const fy = y - y0;
+          const ux = fx * fx * (3 - 2 * fx);
+          const uy = fy * fy * (3 - 2 * fy);
+          const a = hash2(x0, y0, seed);
+          const b = hash2(x0 + 1, y0, seed);
+          const c = hash2(x0, y0 + 1, seed);
+          const d = hash2(x0 + 1, y0 + 1, seed);
+          return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+        }
+
+        function fbm2(x, y, seed) {
+          let value = 0;
+          let amplitude = 0.5;
+          let frequency = 1;
+          for (let octave = 0; octave < 3; octave += 1) {
+            value += amplitude * noise2(x * frequency, y * frequency, seed + octave * 17);
+            frequency *= 2;
+            amplitude *= 0.5;
+          }
+          return value;
+        }
+
+        function buildAtlas() {
+          const size = 24;
+          const base = [];
+          const hot = [];
+          for (let index = 0; index < GLYPHS.length; index += 1) {
+            for (const [suffix, color] of [['base', GL_INK], ['hot', GL_HOT]]) {
+              const sprite = document.createElement('canvas');
+              sprite.width = size;
+              sprite.height = size;
+              const ctx = sprite.getContext('2d');
+              ctx.fillStyle = color;
+              ctx.font = '600 14px "Consolas", "Cascadia Mono", ui-monospace, monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(GLYPHS[Math.floor(hash2(index, 7, 11) * GLYPHS.length)], size / 2, size / 2 + 1);
+              (suffix === 'base' ? base : hot).push(sprite);
+            }
+          }
+          return { base, hot };
+        }
+
+        class Field {
+          constructor(canvasEl) {
+            this.canvas = canvasEl;
+            this.context = canvasEl.getContext('2d');
+            this.atlas = buildAtlas();
+            this.ratio = 50;
+            this.pointer = { x: -9999, y: -9999, active: false };
+            this.trail = [];
+            this.lastTrail = 0;
+            this.cells = [];
+            this.startedAt = performance.now();
+            this.lastFrameTime = 0;
+            this.raf = 0;
+            this.reduced = typeof window.matchMedia === 'function'
+              && window.matchMedia(MOTION_QUERY).matches;
+
+            this.onPointerMove = (event) => {
+              if (this.reduced) return;
+              this.setPointer(event.clientX, event.clientY);
+            };
+            this.onPointerDown = (event) => {
+              if (this.reduced) return;
+              this.setPointer(event.clientX, event.clientY);
+            };
+          }
+
+          get squareChance() {
+            return this.ratio / 100;
+          }
+
+          setPointer(clientX, clientY) {
+            const rect = this.canvas.getBoundingClientRect();
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+            this.pointer.x = x;
+            this.pointer.y = y;
+            this.pointer.active = true;
+            const now = performance.now();
+            if (now - this.lastTrail > 50) {
+              this.lastTrail = now;
+              this.trail.push({ x, y, t: now, strength: 1 });
+              if (this.trail.length > 6) this.trail.shift();
+            }
+          }
+
+          start() {
+            if (this.reduced) {
+              this.resize();
+              this.draw(performance.now());
+              return;
+            }
+            if (this.raf) return;
+            this.resize();
+            window.addEventListener('pointermove', this.onPointerMove, { passive: true });
+            window.addEventListener('pointerdown', this.onPointerDown, { passive: true });
+            const loop = (now) => {
+              this.raf = window.requestAnimationFrame(loop);
+              if (now - this.lastFrameTime < FRAME_MS) return;
+              this.lastFrameTime = now;
+              this.resize();
+              this.draw(now);
+            };
+            this.raf = window.requestAnimationFrame(loop);
+          }
+
+          resize() {
+            const width = this.canvas.clientWidth;
+            const height = this.canvas.clientHeight;
+            if (!width || !height) return;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const pixelWidth = Math.round(width * dpr);
+            const pixelHeight = Math.round(height * dpr);
+            if (this.canvas.width === pixelWidth && this.canvas.height === pixelHeight) return;
+            this.canvas.width = pixelWidth;
+            this.canvas.height = pixelHeight;
+            this.context.setTransform(dpr, 0, 0, dpr, 0, 0);
+            this.buildCells(width, height);
+          }
+
+          buildCells(width, height) {
+            const columns = Math.ceil(width / CELL) + 1;
+            const rows = Math.ceil(height / CELL) + 1;
+            const cells = [];
+            for (let row = 0; row < rows; row += 1) {
+              for (let column = 0; column < columns; column += 1) {
+                const squareNoise = hash2(column, row, 1);
+                cells.push({
+                  x: column * CELL + CELL * 0.5,
+                  y: row * CELL + CELL * 0.5,
+                  column,
+                  row,
+                  squareNoise,
+                  hollow: hash2(column, row, 3) > 0.62,
+                  hot: hash2(column, row, 5) > 0.9,
+                  glyph: Math.floor(hash2(column, row, 7) * GLYPHS.length),
+                  alphaSeed: 0.10 + hash2(column, row, 9) * 0.44,
+                  sizeSquare: 3 + hash2(column, row, 23) * 4.6,
+                  sizeGlyph: 9 + hash2(column, row, 29) * 3.4,
+                  phase: hash2(column, row, 37) * Math.PI * 2,
+                });
+              }
+            }
+            this.cells = cells;
+            this.columns = columns;
+            this.rows = rows;
+          }
+
+          draw(now) {
+            const width = this.canvas.clientWidth;
+            const height = this.canvas.clientHeight;
+            if (!width || !height) return;
+            const context = this.context;
+            const t = (now - this.startedAt) / 1000;
+            const cells = this.cells;
+            const pointer = this.pointer;
+            const trail = this.trail;
+            const atlas = this.atlas;
+
+            context.clearRect(0, 0, width, height);
+            context.fillStyle = '#08040e';
+            context.fillRect(0, 0, width, height);
+
+            const fog = context.createRadialGradient(
+              width * 0.68, height * 0.42, 0,
+              width * 0.68, height * 0.42, Math.max(width, height) * 0.75,
+            );
+            fog.addColorStop(0, 'rgba(96, 60, 170, 0.13)');
+            fog.addColorStop(0.55, 'rgba(58, 32, 108, 0.08)');
+            fog.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            context.fillStyle = fog;
+            context.fillRect(0, 0, width, height);
+
+            const squareChance = this.squareChance;
+
+            for (let index = 0; index < cells.length; index += 1) {
+              const cell = cells[index];
+              const x = cell.x;
+              const y = cell.y;
+              const cloud = fbm2(x * 0.0032 + t * 0.022, y * 0.0042 - t * 0.016, 17);
+              const drift = fbm2(x * 0.006 + t * 0.03, y * 0.006, 53);
+              const cover = clamp((cloud + drift * 0.7 - 1.05) * 1.6 + 0.22, 0.28, 1);
+              const breath = 0.82 + 0.18 * Math.sin(t * 0.6 + cell.phase * 0.35);
+              let alpha = cell.alphaSeed * cover * breath;
+
+              // the pointer pushes cells away from itself
+              let offsetX = 0;
+              let offsetY = 0;
+              let glow = 0;
+              let carve = 0;
+              if (pointer.active) {
+                const dx = x - pointer.x;
+                const dy = y - pointer.y;
+                const distance2 = dx * dx + dy * dy;
+                if (distance2 < PUSH_RADIUS2) {
+                  const falloff = 1 - distance2 / PUSH_RADIUS2;
+                  const distance = Math.sqrt(distance2) || 1;
+                  const push = falloff * falloff * PUSH_MAX;
+                  offsetX += (dx / distance) * push;
+                  offsetY += (dy / distance) * push;
+                  carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1));
+                  glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.36;
+                }
+              }
+              for (let trailIndex = 0; trailIndex < trail.length; trailIndex += 1) {
+                const point = trail[trailIndex];
+                const age = (now - point.t) / 1000;
+                if (age > 0.6) continue;
+                const dx = x - point.x;
+                const dy = y - point.y;
+                const distance2 = dx * dx + dy * dy;
+                if (distance2 >= PUSH_RADIUS2) continue;
+                const falloff = 1 - distance2 / PUSH_RADIUS2;
+                const distance = Math.sqrt(distance2) || 1;
+                const fade = Math.exp(-age * 3) * point.strength;
+                const push = falloff * falloff * PUSH_MAX * fade;
+                offsetX += (dx / distance) * push;
+                offsetY += (dy / distance) * push;
+                carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1) * fade);
+                glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.32 * fade;
+              }
+              const drawX = x + clamp(offsetX, -PUSH_MAX - 4, PUSH_MAX + 4);
+              const drawY = y + clamp(offsetY, -PUSH_MAX - 4, PUSH_MAX + 4);
+              alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
+
+              if (alpha < 0.02) continue;
+              context.globalAlpha = Math.min(0.85, alpha);
+
+              if (cell.squareNoise < squareChance) {
+                const size = cell.sizeSquare;
+                if (cell.hollow) {
+                  context.strokeStyle = cell.hot ? SQ_HOT : SQ_INK;
+                  context.lineWidth = 1;
+                  context.strokeRect(drawX - size / 2, drawY - size / 2, size, size);
+                } else {
+                  context.fillStyle = cell.hot ? SQ_HOT : SQ_INK;
+                  context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
+                }
+              } else {
+                const evolving = Math.floor(t * 0.55 + cell.phase);
+                const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
+                const glyphSize = cell.sizeGlyph;
+                const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
+                context.drawImage(sprite, drawX - glyphSize / 2, drawY - glyphSize / 2, glyphSize, glyphSize);
+              }
+            }
+
+            // soft glow that follows the cursor
+            if (pointer.active) {
+              const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 210);
+              glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
+              glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
+              glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              context.fillStyle = glow;
+              context.fillRect(0, 0, width, height);
+            }
+
+            // drop trail points that have fully faded
+            if (this.trail.length > 0) {
+              this.trail = this.trail.filter((point) => (now - point.t) / 1000 < 0.6);
+            }
+          }
+        }
+
+        const field = new Field(canvas);
+
+        function renderRatio() {
+          squareLabel.textContent = field.ratio + '%';
+          glyphLabel.textContent = (100 - field.ratio) + '%';
+        }
+
+        ratioInput.addEventListener('input', () => {
+          field.ratio = Number(ratioInput.value);
+          renderRatio();
         });
-      }
-    }
-  }
 
-  function pushRipple(x, y, strength, now) {
-    ripples.push({ x, y, strength, t0: now });
-    if (ripples.length > 10) ripples.splice(0, ripples.length - 10);
-  }
-
-  function draw(now) {
-    if (width < 2 || height < 2) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const t = (now - startedAt) / 1000;
-    const squareChance = ratio / 100;
-
-    const base = ctx.createLinearGradient(0, 0, width, height);
-    base.addColorStop(0, '#08040e');
-    base.addColorStop(0.55, '#0e0719');
-    base.addColorStop(1, '#120a20');
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, width, height);
-
-    const hx1 = width * (0.68 + 0.06 * Math.sin(t * 0.11));
-    const hy1 = height * (0.58 + 0.08 * Math.cos(t * 0.09));
-    const haze1 = ctx.createRadialGradient(hx1, hy1, 0, hx1, hy1, Math.max(width, height) * 0.70);
-    haze1.addColorStop(0, 'rgba(108, 68, 188, 0.13)');
-    haze1.addColorStop(0.55, 'rgba(58, 32, 104, 0.05)');
-    haze1.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = haze1;
-    ctx.fillRect(0, 0, width, height);
-
-    const hx2 = width * (0.20 + 0.05 * Math.cos(t * 0.13 + 2.0));
-    const hy2 = height * (0.30 + 0.06 * Math.sin(t * 0.10 + 1.2));
-    const haze2 = ctx.createRadialGradient(hx2, hy2, 0, hx2, hy2, Math.max(width, height) * 0.55);
-    haze2.addColorStop(0, 'rgba(78, 46, 146, 0.08)');
-    haze2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = haze2;
-    ctx.fillRect(0, 0, width, height);
-
-    const shade = ctx.createLinearGradient(0, 0, 0, height);
-    shade.addColorStop(0, 'rgba(4, 2, 8, 0.46)');
-    shade.addColorStop(0.5, 'rgba(4, 2, 8, 0.12)');
-    shade.addColorStop(1, 'rgba(4, 2, 8, 0.40)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, width, height);
-
-    for (let index = 0; index < cells.length; index += 1) {
-      const cell = cells[index];
-      const x = cell.x;
-      const y = cell.y;
-      const cloud = fbm2(x * 0.0062 + t * 0.045, y * 0.0062 + t * 0.032);
-      const breath = 0.80 + 0.20 * Math.sin(t * 0.8 + cell.phase);
-      let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath;
-
-      if (pointer.active) {
-        const dx = x - pointer.x;
-        const dy = y - pointer.y;
-        const distance2 = dx * dx + dy * dy;
-        if (distance2 < 57600) {
-          const influence = 1 - distance2 / 57600;
-          alpha += influence * influence * 0.30;
+        // dev helper: ?push=720,430 parks the pointer so a screenshot can show the parting
+        const params = new URLSearchParams(window.location.search);
+        const push = params.get('push');
+        if (push) {
+          const coords = push.split(',').map(Number);
+          if (coords.length === 2 && coords.every((value) => Number.isFinite(value))) {
+            field.pointer = { x: coords[0], y: coords[1], active: true };
+            const now = performance.now();
+            for (let index = 0; index < 5; index += 1) {
+              field.trail.push({
+                x: coords[0] - 44 * (index + 1),
+                y: coords[1] + 14 * Math.sin(index * 1.3),
+                t: now - index * 60,
+                strength: 0.9 - index * 0.12,
+              });
+            }
+          }
         }
-      }
 
-      for (let index2 = 0; index2 < ripples.length; index2 += 1) {
-        const ripple = ripples[index2];
-        const age = (now - ripple.t0) / 1000;
-        if (age > 1.7) continue;
-        const radius = age * 165;
-        const dx = x - ripple.x;
-        const dy = y - ripple.y;
-        const reach = radius + 46;
-        if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-        const band = Math.exp(-((distance - radius) / 32) * ((distance - radius) / 32));
-        if (band > 0.015) alpha += ripple.strength * band * Math.exp(-age * 1.8);
-      }
+        renderRatio();
+        field.start();
 
-      if (alpha < 0.02) continue;
-      ctx.globalAlpha = Math.min(0.85, alpha);
-
-      if (cell.squareNoise < squareChance) {
-        const size = cell.sizeSquare;
-        if (cell.hollow) {
-          ctx.strokeStyle = cell.hot ? SQ_HOT : SQ_INK;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x - size / 2, y - size / 2, size, size);
-        } else {
-          ctx.fillStyle = cell.hot ? SQ_HOT : SQ_INK;
-          ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        if (window.matchMedia) {
+          const media = window.matchMedia(MOTION_QUERY);
+          if (typeof media.addEventListener === 'function') {
+            media.addEventListener('change', () => window.location.reload());
+          }
         }
-      } else {
-        const evolving = Math.floor(t * 0.55 + cell.phase);
-        const glyphIndex = (cell.glyph + evolving) % GLYPHS.length;
-        const glyphSize = cell.sizeGlyph;
-        ctx.font = '600 ' + glyphSize.toFixed(1) + 'px "Cascadia Code", "Consolas", monospace';
-        ctx.fillStyle = cell.hot ? 'rgb(216, 192, 255)' : 'rgb(150, 122, 196)';
-        ctx.fillText(GLYPHS.charAt(glyphIndex), x, y);
-      }
-    }
-    ctx.globalAlpha = 1;
-
-    if (pointer.active && now - pointerSeenAt < 800) {
-      const glow = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 210);
-      glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
-      glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
-      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, width, height);
-    }
-
-    if (ripples.length > 0) {
-      ripples = ripples.filter((ripple) => (now - ripple.t0) / 1000 < 1.7);
-    }
-  }
-
-  function frame(now) {
-    if (now - lastFrame >= FRAME_MS) {
-      lastFrame = now;
-      draw(now);
-    }
-    raf = requestAnimationFrame(frame);
-  }
-
-  function start() {
-    resize();
-    if (reduced) {
-      draw(performance.now());
-      return;
-    }
-    if (raf === 0) {
-      startedAt = performance.now();
-      lastFrame = 0;
-      raf = requestAnimationFrame(frame);
-    }
-  }
-
-  function stop() {
-    if (raf !== 0) {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    }
-  }
-
-  window.addEventListener('pointermove', (event) => {
-    if (reduced) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    pointer.x = x;
-    pointer.y = y;
-    pointer.active = true;
-    pointerSeenAt = performance.now();
-    if (pointerSeenAt - lastTrail > 60) {
-      lastTrail = pointerSeenAt;
-      pushRipple(x, y, 0.16, pointerSeenAt);
-    }
-  }, { passive: true });
-
-  window.addEventListener('pointerdown', (event) => {
-    if (reduced) return;
-    const rect = canvas.getBoundingClientRect();
-    pushRipple(event.clientX - rect.left, event.clientY - rect.top, 0.62, performance.now());
-  }, { passive: true });
-
-  document.addEventListener('pointerleave', () => { pointer.active = false; });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
-  window.addEventListener('resize', resize);
-
-  input.addEventListener('input', () => {
-    ratio = Number(input.value);
-    left.textContent = '方格 ' + ratio + '%';
-    right.textContent = '字符 ' + (100 - ratio) + '%';
-    if (reduced) draw(performance.now());
-  });
-
-  resize();
-  startedAt = performance.now();
-  left.textContent = '方格 ' + ratio + '%';
-  right.textContent = '字符 ' + (100 - ratio) + '%';
-  if (reduced) draw(performance.now());
-  else raf = requestAnimationFrame(frame);
-</script>
-</body>
+      })();
+    </script>
+  </body>
 </html>

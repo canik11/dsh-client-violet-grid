@@ -215,6 +215,10 @@ window.__ModuleLoader__.load({
     const SQ_HOT = 'rgb(214, 190, 255)';
     // 30 fps is enough for a slow field and keeps the main thread quiet.
     const FRAME_MS = 33;
+    // radius (px) inside which the pointer pushes cells away from itself
+    const PUSH_RADIUS = 170;
+    const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
+    const PUSH_MAX = 34;
 
     function hash2(x, y, seed) {
       let n = Math.imul(x + 1, 0x27d4eb2d) ^ Math.imul(y + 1, 0x165667b1) ^ Math.imul(seed + 1, 0x9e3779b1);
@@ -292,7 +296,7 @@ window.__ModuleLoader__.load({
         this.atlas = buildGlyphAtlas();
         this.ratio = state.ratio;
         this.pointer = { x: -9999, y: -9999, active: false };
-        this.ripples = [];
+        this.trail = [];
         this.startedAt = performance.now();
         this.lastFrameTime = 0;
         this.raf = 0;
@@ -308,16 +312,11 @@ window.__ModuleLoader__.load({
           this.pointer.y = y;
           this.pointer.active = true;
           const now = performance.now();
-          this.pointerSeenAt = now;
-          if (now - this.lastTrail > 60) {
+          if (now - this.lastTrail > 50) {
             this.lastTrail = now;
-            this.pushRipple(x, y, 0.16, now);
+            this.trail.push({ x, y, t: now, strength: 1 });
+            if (this.trail.length > 6) this.trail.shift();
           }
-        };
-        this.onPointerDown = (event) => {
-          if (this.reduced) return;
-          const rect = this.canvas.getBoundingClientRect();
-          this.pushRipple(event.clientX - rect.left, event.clientY - rect.top, 0.62, performance.now());
         };
         this.onPointerLeave = () => {
           this.pointer.active = false;
@@ -327,12 +326,6 @@ window.__ModuleLoader__.load({
           else this.start();
         };
         this.lastTrail = 0;
-        this.pointerSeenAt = -1e9;
-      }
-
-      pushRipple(x, y, strength, now) {
-        this.ripples.push({ x, y, strength, t0: now });
-        if (this.ripples.length > 10) this.ripples.splice(0, this.ripples.length - 10);
       }
 
       resize() {
@@ -378,7 +371,6 @@ window.__ModuleLoader__.load({
         if (!this.canvas.isConnected) return;
         this.resize();
         window.addEventListener('pointermove', this.onPointerMove, { passive: true });
-        window.addEventListener('pointerdown', this.onPointerDown, { passive: true });
         document.addEventListener('pointerleave', this.onPointerLeave);
         document.addEventListener('visibilitychange', this.onVisibility);
         if (this.reduced) {
@@ -453,7 +445,7 @@ window.__ModuleLoader__.load({
         /* glyph cells */
         const cells = this.cells;
         const pointer = this.pointer;
-        const ripples = this.ripples;
+        const trail = this.trail;
         const atlas = this.atlas;
         for (let index = 0; index < cells.length; index += 1) {
           const cell = cells[index];
@@ -465,33 +457,47 @@ window.__ModuleLoader__.load({
           const breath = 0.80 + 0.20 * Math.sin(t * 0.8 + cell.phase);
           let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath;
 
-          // pointer aura
+          // the pointer pushes cells away from itself (a "parting" field)
+          let offsetX = 0;
+          let offsetY = 0;
+          let glow = 0;
+          let carve = 0;
           if (pointer.active) {
             const dx = x - pointer.x;
             const dy = y - pointer.y;
             const distance2 = dx * dx + dy * dy;
-            if (distance2 < 57600) {
-              const influence = 1 - distance2 / 57600;
-              alpha += influence * influence * 0.30;
+            if (distance2 < PUSH_RADIUS2) {
+              const falloff = 1 - distance2 / PUSH_RADIUS2;
+              const distance = Math.sqrt(distance2) || 1;
+              const push = falloff * falloff * PUSH_MAX;
+              offsetX += (dx / distance) * push;
+              offsetY += (dy / distance) * push;
+              carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1));
+              glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.36;
             }
           }
 
-          // click / trail ripples: a bright ring travelling outwards
-          for (let index2 = 0; index2 < ripples.length; index2 += 1) {
-            const ripple = ripples[index2];
-            const age = (now - ripple.t0) / 1000;
-            if (age > 1.7) continue;
-            const radius = age * 165;
-            const dx = x - ripple.x;
-            const dy = y - ripple.y;
-            const reach = radius + 46;
-            if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            const band = Math.exp(-((distance - radius) / 32) * ((distance - radius) / 32));
-            if (band > 0.015) {
-              alpha += ripple.strength * band * Math.exp(-age * 1.8);
-            }
+          // the recent pointer path keeps the parting alive for a moment
+          for (let index2 = 0; index2 < trail.length; index2 += 1) {
+            const point = trail[index2];
+            const age = (now - point.t) / 1000;
+            if (age > 0.6) continue;
+            const dx = x - point.x;
+            const dy = y - point.y;
+            const distance2 = dx * dx + dy * dy;
+            if (distance2 >= PUSH_RADIUS2) continue;
+            const falloff = 1 - distance2 / PUSH_RADIUS2;
+            const distance = Math.sqrt(distance2) || 1;
+            const fade = Math.exp(-age * 3) * point.strength;
+            const push = falloff * falloff * PUSH_MAX * fade;
+            offsetX += (dx / distance) * push;
+            offsetY += (dy / distance) * push;
+            carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1) * fade);
+            glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.32 * fade;
           }
+          const drawX = x + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetX));
+          const drawY = y + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetY));
+          alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
 
           if (alpha < 0.02) continue;
           context.globalAlpha = Math.min(0.85, alpha);
@@ -501,23 +507,23 @@ window.__ModuleLoader__.load({
             if (cell.hollow) {
               context.strokeStyle = cell.hot ? SQ_HOT : SQ_INK;
               context.lineWidth = 1;
-              context.strokeRect(x - size / 2, y - size / 2, size, size);
+              context.strokeRect(drawX - size / 2, drawY - size / 2, size, size);
             } else {
               context.fillStyle = cell.hot ? SQ_HOT : SQ_INK;
-              context.fillRect(x - size / 2, y - size / 2, size, size);
+              context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
             }
           } else {
             const evolving = Math.floor(t * 0.55 + cell.phase);
             const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
             const glyphSize = cell.sizeGlyph;
             const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
-            context.drawImage(sprite, x - glyphSize / 2, y - glyphSize / 2, glyphSize, glyphSize);
+            context.drawImage(sprite, drawX - glyphSize / 2, drawY - glyphSize / 2, glyphSize, glyphSize);
           }
         }
         context.globalAlpha = 1;
 
         /* soft glow that follows the cursor */
-        if (pointer.active && now - this.pointerSeenAt < 800) {
+        if (pointer.active) {
           const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 210);
           glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
           glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
@@ -526,16 +532,15 @@ window.__ModuleLoader__.load({
           context.fillRect(0, 0, width, height);
         }
 
-        // trim expired ripples
-        if (this.ripples.length > 0) {
-          this.ripples = this.ripples.filter((ripple) => (now - ripple.t0) / 1000 < 1.7);
+        // drop trail points that have fully faded
+        if (this.trail.length > 0) {
+          this.trail = this.trail.filter((point) => (now - point.t) / 1000 < 0.6);
         }
       }
 
       dispose() {
         this.stop();
         window.removeEventListener('pointermove', this.onPointerMove);
-        window.removeEventListener('pointerdown', this.onPointerDown);
         document.removeEventListener('pointerleave', this.onPointerLeave);
         document.removeEventListener('visibilitychange', this.onVisibility);
       }
@@ -556,7 +561,6 @@ window.__ModuleLoader__.load({
         this.root.appendChild(this.canvas);
 
         this.renderer = new Renderer(this.canvas);
-        this.renderer.pointerSeenAt = -1e9;
         this.mounted = false;
 
         this.unsubscribe = subscribe(() => {
