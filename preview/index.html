@@ -120,6 +120,29 @@
         margin-top: 10px;
       }
 
+      #color-row {
+        margin-top: 10px;
+      }
+
+      input[type="color"] {
+        flex: 1;
+        height: 24px;
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      input[type="color"]::-webkit-color-swatch-wrapper {
+        padding: 3px;
+      }
+
+      input[type="color"]::-webkit-color-swatch {
+        border: 0;
+        border-radius: 5px;
+      }
+
       .effort-pick {
         display: flex;
         align-items: center;
@@ -154,6 +177,10 @@
         <span>速度 <strong id="speed-label">100%</strong></span>
         <input id="speed" type="range" min="25" max="200" step="5" value="100" />
       </div>
+      <div class="ratio-row" id="color-row">
+        <span>背景色 <strong id="color-label">#0B0614</strong></span>
+        <input id="color" type="color" value="#0b0614" />
+      </div>
       <div class="busy-row">
         <label class="busy-toggle">
           <input id="busy" type="checkbox" />
@@ -182,10 +209,7 @@
         const CELL = 24;
         const FRAME_MS = 33;
         const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-        const SQ_INK = 'rgb(154, 126, 198)';
-        const SQ_HOT = 'rgb(214, 190, 255)';
-        const GL_INK = 'rgb(146, 118, 192)';
-        const GL_HOT = 'rgb(210, 184, 255)';
+        const DEFAULT_COLOR = '#0b0614';
 
         const PUSH_RADIUS = 85;
         const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
@@ -198,11 +222,57 @@
         const glyphLabel = document.getElementById('glyph-label');
         const speedInput = document.getElementById('speed');
         const speedLabel = document.getElementById('speed-label');
+        const colorInput = document.getElementById('color');
+        const colorLabel = document.getElementById('color-label');
         const effortInput = document.getElementById('effort');
         const busyInput = document.getElementById('busy');
 
         function clamp(value, min, max) {
           return Math.min(max, Math.max(min, value));
+        }
+
+        function rgbOf(color) {
+          const hex = color.slice(1);
+          return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+        }
+
+        function hslOf(color) {
+          const [r, g, b] = rgbOf(color).map((value) => value / 255);
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const lightness = (max + min) / 2;
+          if (max === min) return { h: 0, s: 0, l: lightness * 100 };
+          const delta = max - min;
+          const saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+          let hue;
+          if (max === r) hue = (g - b) / delta + (g < b ? 6 : 0);
+          else if (max === g) hue = (b - r) / delta + 2;
+          else hue = (r - g) / delta + 4;
+          return { h: hue * 60, s: saturation * 100, l: lightness * 100 };
+        }
+
+        function hslCss(hue, saturation, lightness, alpha) {
+          const h = (((hue % 360) + 360) % 360).toFixed(1);
+          const s = clamp(saturation, 0, 100).toFixed(1);
+          const l = clamp(lightness, 0, 100).toFixed(1);
+          return alpha === undefined ? 'hsl(' + h + ' ' + s + '% ' + l + '%)' : 'hsl(' + h + ' ' + s + '% ' + l + '% / ' + alpha + ')';
+        }
+
+        function makePalette(color) {
+          const { h, s, l } = hslOf(color);
+          const sat = Math.max(20, s);
+          const lum = Math.max(4, l);
+          const inkSat = Math.max(34, sat * 0.86);
+          return {
+            ink: hslCss(h + 8, inkSat * 0.78, Math.min(66, lum + 36)),
+            hot: hslCss(h + 12, inkSat, Math.min(82, lum + 52)),
+            sqInk: hslCss(h + 6, inkSat * 0.88, Math.min(64, lum + 34)),
+            sqHot: hslCss(h + 10, inkSat, Math.min(80, lum + 48)),
+            bg1: hslCss(h, sat, Math.max(3, lum - 4)),
+            bg2: hslCss(h, sat, lum),
+            bg3: hslCss(h, sat, Math.min(26, lum + 5)),
+            haze: (alpha, light) => hslCss(h + 8, Math.max(36, sat), light, alpha),
+          };
         }
 
         function hash2(x, y, seed) {
@@ -238,12 +308,12 @@
           return value;
         }
 
-        function buildAtlas() {
+        function buildAtlas(palette) {
           const size = 32;
           const base = [];
           const hot = [];
           for (let index = 0; index < GLYPHS.length; index += 1) {
-            for (const [suffix, color] of [['base', GL_INK], ['hot', GL_HOT]]) {
+            for (const [suffix, color] of [['base', palette.ink], ['hot', palette.hot]]) {
               const sprite = document.createElement('canvas');
               sprite.width = size;
               sprite.height = size;
@@ -263,7 +333,9 @@
           constructor(canvasEl) {
             this.canvas = canvasEl;
             this.context = canvasEl.getContext('2d');
-            this.atlas = buildAtlas();
+            this.color = DEFAULT_COLOR;
+            this.palette = makePalette(this.color);
+            this.atlas = buildAtlas(this.palette);
             this.ratio = 50;
             this.speed = 100;
             this.effort = 'default';
@@ -298,6 +370,13 @@
             return base * (EFFORT_FACTOR[this.effort] ?? 3);
           }
 
+          setColor(color) {
+            this.color = color;
+            this.palette = makePalette(color);
+            this.atlas = buildAtlas(this.palette);
+            if (this.reduced) this.draw(performance.now());
+          }
+
           setPointer(clientX, clientY) {
             const rect = this.canvas.getBoundingClientRect();
             const x = clientX - rect.left;
@@ -306,10 +385,10 @@
             this.pointer.y = y;
             this.pointer.active = true;
             const now = performance.now();
-            if (now - this.lastTrail > 50) {
+            if (now - this.lastTrail > 30) {
               this.lastTrail = now;
               this.trail.push({ x, y, t: now, strength: 1 });
-              if (this.trail.length > 6) this.trail.shift();
+              if (this.trail.length > 8) this.trail.shift();
             }
           }
 
@@ -367,6 +446,8 @@
                   sizeSquare: 4 + hash2(column, row, 23) * 4.4,
                   sizeGlyph: 19 + hash2(column, row, 29) * 4.2,
                   phase: hash2(column, row, 37) * Math.PI * 2,
+                  evolved: -1,
+                  flash: 0,
                 });
               }
             }
@@ -386,17 +467,21 @@
             const pointer = this.pointer;
             const trail = this.trail;
             const atlas = this.atlas;
+            const palette = this.palette;
 
-            context.clearRect(0, 0, width, height);
-            context.fillStyle = '#08040e';
+            const ground = context.createLinearGradient(0, 0, width, height);
+            ground.addColorStop(0, palette.bg1);
+            ground.addColorStop(0.55, palette.bg2);
+            ground.addColorStop(1, palette.bg3);
+            context.fillStyle = ground;
             context.fillRect(0, 0, width, height);
 
             const fog = context.createRadialGradient(
               width * 0.68, height * 0.42, 0,
               width * 0.68, height * 0.42, Math.max(width, height) * 0.75,
             );
-            fog.addColorStop(0, this.busy ? 'rgba(110, 70, 190, 0.19)' : 'rgba(96, 60, 170, 0.13)');
-            fog.addColorStop(0.55, this.busy ? 'rgba(66, 38, 122, 0.12)' : 'rgba(58, 32, 108, 0.08)');
+            fog.addColorStop(0, this.busy ? palette.haze(0.15, 52) : palette.haze(0.10, 44));
+            fog.addColorStop(0.55, this.busy ? palette.haze(0.10, 46) : palette.haze(0.06, 40));
             fog.addColorStop(1, 'rgba(0, 0, 0, 0)');
             context.fillStyle = fog;
             context.fillRect(0, 0, width, height);
@@ -408,25 +493,37 @@
               const cell = cells[index];
               const baseX = cell.x;
               const columnPhase = (cell.column * 0.6180339887) % 1;
-              const fall = st * (38 + columnPhase * 52) + columnPhase * span;
+              const fall = st * (56 + columnPhase * 78) + columnPhase * span;
               const baseY = (cell.y + fall) % span;
 
               const busyRunning = this.busy;
-              const cloud = fbm2(cell.x * 0.0032 + st * (busyRunning ? 0.12 : 0.05), cell.y * 0.0042 - st * (busyRunning ? 0.10 : 0.04), 17);
-              const drift = fbm2(cell.x * 0.006 + st * (busyRunning ? 0.14 : 0.06), cell.y * 0.006, 53);
+              const cloud = fbm2(cell.x * 0.0032 + st * (busyRunning ? 0.16 : 0.08), cell.y * 0.0042 - st * (busyRunning ? 0.13 : 0.06), 17);
+              const drift = fbm2(cell.x * 0.006 + st * (busyRunning ? 0.16 : 0.08), cell.y * 0.006, 53);
               const cover = clamp((cloud + drift * 0.7 - 1.05) * 1.6 + 0.22, 0.28, 1);
-              const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
-              const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 0.9) + cell.phase * 0.35);
-              const sweepSpeed = busyRunning ? 420 : 170;
-              const sweepWidth = busyRunning ? 70 : 110;
-              const sweepAlpha = busyRunning ? 0.34 : 0.20;
+              const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 4.2 : 2.2) + cell.phase * 0.5);
+              const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 1.1) + cell.phase * 0.35);
+              const sweepSpeed = busyRunning ? 520 : 240;
+              const sweepWidth = busyRunning ? 64 : 92;
+              const sweepAlpha = busyRunning ? 0.38 : 0.26;
               const sweep = Math.exp(-Math.pow(((cell.x + cell.y) - ((st * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
               const sweep2 = busyRunning
                 ? Math.exp(-Math.pow(((cell.x - cell.y + width) - ((st * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
                 : 0;
               const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(st * 3.4) : 1;
+              const band = Math.min(1, sweep + sweep2);
+              // glyphs flash brighter for a moment whenever their character changes
+              const evolving = Math.floor(st * (busyRunning ? 2.6 : 0.9) + cell.phase);
+              if (cell.evolved === -1) {
+                cell.evolved = evolving;
+              } else if (cell.evolved !== evolving) {
+                cell.evolved = evolving;
+                cell.flash = 1;
+              }
+              cell.flash = Math.max(0, cell.flash * 0.90 - 0.008);
               let alpha = cell.alphaSeed * cover * breath * flowWave * (busyRunning ? 1.35 : 1)
-                + (sweep + sweep2) * sweepAlpha * pulse;
+                + band * sweepAlpha * pulse
+                + band * 0.14
+                + cell.flash * 0.22;
               if (busyRunning) {
                 const clearance = (width + height) * 0.42;
                 const ringRadius = Math.sqrt((cell.x - width / 2) * (cell.x - width / 2) + (cell.y - height / 2) * (cell.y - height / 2));
@@ -456,7 +553,7 @@
               for (let trailIndex = 0; trailIndex < trail.length; trailIndex += 1) {
                 const point = trail[trailIndex];
                 const age = (now - point.t) / 1000;
-                if (age > 0.6) continue;
+                if (age > 0.5) continue;
                 const dx = baseX - point.x;
                 const dy = baseY - point.y;
                 const distance2 = dx * dx + dy * dy;
@@ -479,19 +576,20 @@
 
               if (cell.squareNoise < squareChance) {
                 const size = cell.sizeSquare;
+                const lit = cell.hot || band > 0.5 || cell.flash > 0.25;
                 if (cell.hollow) {
-                  context.strokeStyle = cell.hot ? SQ_HOT : SQ_INK;
+                  context.strokeStyle = lit ? palette.sqHot : palette.sqInk;
                   context.lineWidth = 1;
                   context.strokeRect(drawX - size / 2, drawY - size / 2, size, size);
                 } else {
-                  context.fillStyle = cell.hot ? SQ_HOT : SQ_INK;
+                  context.fillStyle = lit ? palette.sqHot : palette.sqInk;
                   context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
                 }
               } else {
-                const evolving = Math.floor(st * (busyRunning ? 2.6 : 0.9) + cell.phase);
                 const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
                 const glyphSize = cell.sizeGlyph;
-                const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
+                const lit = cell.hot || cell.flash > 0.2 || band > 0.45;
+                const sprite = lit ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
                 context.drawImage(sprite, drawX - glyphSize / 2, drawY - glyphSize / 2, glyphSize, glyphSize);
               }
             }
@@ -499,8 +597,8 @@
             // soft glow that follows the cursor
             if (pointer.active) {
               const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 105);
-              glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
-              glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
+              glow.addColorStop(0, palette.haze(0.06, 62));
+              glow.addColorStop(0.6, palette.haze(0.025, 52));
               glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
               context.fillStyle = glow;
               context.fillRect(0, 0, width, height);
@@ -524,6 +622,16 @@
           speedInput.value = String(field.speed);
           speedLabel.textContent = field.speed + '%';
         }
+
+        function renderColor() {
+          colorInput.value = field.color;
+          colorLabel.textContent = field.color.toUpperCase();
+        }
+
+        colorInput.addEventListener('input', () => {
+          field.setColor(colorInput.value);
+          renderColor();
+        });
 
         speedInput.addEventListener('input', () => {
           field.speed = Number(speedInput.value);
@@ -582,8 +690,15 @@
         }
         effortInput.value = field.effort;
 
+        // dev helper: ?color=2a1140 picks the background colour
+        const colorParam = params.get('color');
+        if (colorParam !== null && /^#[0-9a-fA-F]{6}$/.test(colorParam)) {
+          field.setColor(colorParam);
+        }
+
         renderRatio();
         renderSpeed();
+        renderColor();
         field.start();
 
         if (window.matchMedia) {

@@ -73,6 +73,8 @@ window.__ModuleLoader__.load({
         'panel.ratioAria': '方格与字符的比例',
         'panel.speed': '速度',
         'panel.speedAria': '默认流动速度',
+        'panel.color': '背景色',
+        'panel.colorAria': '选择背景颜色',
         'panel.hint': '改动即时生效，并保存在本机浏览器里。忙碌时按思考强度再加速（off×2、low×3、high×4、max×5）。',
         'panel.reset': '恢复五五开',
       },
@@ -84,6 +86,8 @@ window.__ModuleLoader__.load({
         'panel.ratioAria': 'Squares to glyphs ratio',
         'panel.speed': 'Speed',
         'panel.speedAria': 'Default flow speed',
+        'panel.color': 'Backdrop',
+        'panel.colorAria': 'Pick the background color',
         'panel.hint': 'Changes apply immediately and are saved in this browser. Busy sessions accelerate by reasoning effort (off×2, low×3, high×4, max×5).',
         'panel.reset': 'Reset to 50/50',
       },
@@ -171,7 +175,7 @@ window.__ModuleLoader__.load({
       '  inset: 0;',
       '  overflow: hidden;',
       '  pointer-events: none;',
-      '  background: #080410;',
+      '  background: transparent;',
       '}',
       '.vg-backdrop__canvas {',
       '  position: absolute;',
@@ -208,9 +212,139 @@ window.__ModuleLoader__.load({
       '.vg-panel__hint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary, #82709e); }',
       '.vg-panel__reset { flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 18px; color: var(--dsw-alias-brand-primary, #7f55e8); cursor: pointer; }',
       '.vg-panel__reset:hover { text-decoration: underline; }',
+      '.vg-panel__color { flex: 1 1 auto; height: 24px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 8px; background: transparent; cursor: pointer; }',
+      '.vg-panel__color::-webkit-color-swatch-wrapper { padding: 3px; }',
+      '.vg-panel__color::-webkit-color-swatch { border: 0; border-radius: 5px; }',
+      '.vg-panel__color::-moz-color-swatch { border: 0; border-radius: 5px; }',
     ].join('\n');
 
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+    /* ------------------------------------------------------------------ */
+    /* palette: every colour below is derived from one background colour  */
+    /* ------------------------------------------------------------------ */
+
+    const DEFAULT_COLOR = '#0b0614';
+
+    function rgbOf(color) {
+      const hex = color.slice(1);
+      return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+    }
+
+    function hslOf(color) {
+      const [r, g, b] = rgbOf(color).map((value) => value / 255);
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const lightness = (max + min) / 2;
+      if (max === min) return { h: 0, s: 0, l: lightness * 100 };
+      const delta = max - min;
+      const saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+      let hue;
+      if (max === r) hue = (g - b) / delta + (g < b ? 6 : 0);
+      else if (max === g) hue = (b - r) / delta + 2;
+      else hue = (r - g) / delta + 4;
+      return { h: hue * 60, s: saturation * 100, l: lightness * 100 };
+    }
+
+    function hslCss(hue, saturation, lightness, alpha) {
+      const h = (((hue % 360) + 360) % 360).toFixed(1);
+      const s = clamp(saturation, 0, 100).toFixed(1);
+      const l = clamp(lightness, 0, 100).toFixed(1);
+      return alpha === undefined ? 'hsl(' + h + ' ' + s + '% ' + l + '%)' : 'hsl(' + h + ' ' + s + '% ' + l + '% / ' + alpha + ')';
+    }
+
+    function makePalette(color) {
+      const { h, s, l } = hslOf(color);
+      const sat = Math.max(20, s);
+      const lum = Math.max(4, l);
+      const inkSat = Math.max(34, sat * 0.86);
+      return {
+        ink: hslCss(h + 8, inkSat * 0.78, Math.min(66, lum + 36)),
+        hot: hslCss(h + 12, inkSat, Math.min(82, lum + 52)),
+        sqInk: hslCss(h + 6, inkSat * 0.88, Math.min(64, lum + 34)),
+        sqHot: hslCss(h + 10, inkSat, Math.min(80, lum + 48)),
+        bg1: hslCss(h, sat, Math.max(3, lum - 4)),
+        bg2: hslCss(h, sat, lum),
+        bg3: hslCss(h, sat, Math.min(26, lum + 5)),
+        haze: (alpha, light) => hslCss(h + 8, Math.max(36, sat), light, alpha),
+      };
+    }
+
+    function themeCss(color) {
+      const { h, s, l } = hslOf(color);
+      const sat = Math.max(18, s);
+      const lum = Math.max(4, l);
+      const palette = makePalette(color);
+      const brand = hslCss(h + 8, 68, 62);
+      const labelPrimary = hslCss(h + 10, 22, 93);
+      const labelSecondary = hslCss(h + 10, 20, 73);
+      const labelTertiary = hslCss(h + 10, 18, 56);
+      const lines = [
+        'body[data-violet-grid="on"] {',
+        '  color-scheme: dark;',
+        '  background:',
+        '    radial-gradient(1100px 720px at 78% 58%, ' + palette.haze(0.18, Math.min(60, lum + 34)) + ', transparent 68%),',
+        '    radial-gradient(900px 600px at 18% 12%, ' + palette.haze(0.12, Math.min(50, lum + 26)) + ', transparent 70%),',
+        '    linear-gradient(135deg, ' + palette.bg1 + ' 0%, ' + palette.bg2 + ' 55%, ' + palette.bg3 + ' 100%) !important;',
+        '  --dsw-alias-bg-base: transparent !important;',
+        '  --dsw-alias-bg-layer-1: ' + hslCss(h, sat * 0.9, lum + 11, 0.74) + ' !important;',
+        '  --dsw-alias-bg-layer-2: ' + hslCss(h, sat * 0.9, lum + 16, 0.80) + ' !important;',
+        '  --dsw-alias-bg-layer-3: ' + hslCss(h, sat * 0.9, lum + 21, 0.84) + ' !important;',
+        '  --dsw-alias-bg-overlay: ' + hslCss(h, sat, Math.max(3, lum + 1), 0.96) + ' !important;',
+        '  --dsw-specific-sidebar-fill: ' + hslCss(h, sat, Math.max(3, lum + 1), 0.90) + ' !important;',
+        '  --dsw-alias-label-primary: ' + labelPrimary + ' !important;',
+        '  --dsw-alias-label-primary-dimmed: ' + hslCss(h + 10, 22, 88) + ' !important;',
+        '  --dsw-alias-label-secondary: ' + labelSecondary + ' !important;',
+        '  --dsw-alias-label-tertiary: ' + labelTertiary + ' !important;',
+        '  --dsw-alias-label-caption: ' + labelTertiary + ' !important;',
+        '  --dsw-alias-label-primary-inverted: ' + hslCss(h, 30, 8) + ' !important;',
+        '  --dsw-alias-border-l1: ' + hslCss(h + 8, sat * 0.8, 66, 0.20) + ' !important;',
+        '  --dsw-alias-border-l2-darkmode-thin: ' + hslCss(h + 8, sat * 0.8, 66, 0.26) + ' !important;',
+        '  --dsw-alias-border-l2: ' + hslCss(h + 8, sat * 0.8, 66, 0.32) + ' !important;',
+        '  --dsw-alias-border-l3: ' + hslCss(h + 8, sat * 0.8, 66, 0.42) + ' !important;',
+        '  --dsw-alias-brand-primary: ' + brand + ' !important;',
+        '  --dsw-alias-brand-text: ' + labelPrimary + ' !important;',
+        '  --dsw-alias-brand-primary-new-colorprimary-new-color: ' + brand + ' !important;',
+        '  --dsw-alias-button-primary-fill: ' + hslCss(h + 8, 62, 54) + ' !important;',
+        '  --dsw-alias-button-primary-hover: ' + hslCss(h + 8, 66, 62) + ' !important;',
+        '  --dsw-alias-button-info-fill: ' + brand + ' !important;',
+        '  --dsw-alias-button-info-hover: ' + hslCss(h + 8, 72, 68) + ' !important;',
+        '  --dsw-alias-state-business-primary: ' + hslCss(h + 8, 72, 68) + ' !important;',
+        '  --dsw-alias-state-error-primary: #ff6e9c !important;',
+        '  --dsw-alias-state-success-primary: #5fe0c0 !important;',
+        '  --dsw-alias-state-warn-primary: #ffc46b !important;',
+        '  --dsw-alias-state-idle-primary: ' + hslCss(h, 26, 56) + ' !important;',
+        '  --dsw-alias-interactive-bg-hover: ' + hslCss(h + 8, 70, 62, 0.14) + ' !important;',
+        '  --dsw-alias-interactive-bg-active: ' + hslCss(h + 8, 70, 62, 0.22) + ' !important;',
+        '  --dsw-alias-interactive-bg-hover-solid: ' + hslCss(h, sat, lum + 21, 0.92) + ' !important;',
+        '  --dsw-alias-button-elevated-fill: ' + hslCss(h, sat, lum + 16, 0.95) + ' !important;',
+        '  --dsw-alias-button-floating-fill: ' + hslCss(h, sat, lum + 21, 0.95) + ' !important;',
+        '  --dsw-alias-button-floating-hover: ' + hslCss(h, sat, lum + 25, 0.98) + ' !important;',
+        '  --dsw-alias-bg-module-platform: ' + hslCss(h, sat * 0.9, lum + 16, 0.90) + ' !important;',
+        '  --dsw-alias-bg-multi-select: ' + hslCss(h, sat * 0.9, lum + 21, 0.90) + ' !important;',
+        '  --dsw-alias-bg-document-preview: ' + hslCss(h, sat * 0.9, lum + 11, 0.90) + ' !important;',
+        '  --dsw-specific-bubble: ' + hslCss(h, sat * 0.95, lum + 18, 0.80) + ' !important;',
+        '  --dsw-specific-input-major: ' + hslCss(h, sat, lum + 6, 0.84) + ' !important;',
+        '  --dsw-specific-menu: ' + hslCss(h, sat, lum + 14, 0.97) + ' !important;',
+        '  --dsw-specific-selector: ' + hslCss(h, sat, lum + 16, 0.94) + ' !important;',
+        '  --dsw-menu-surface-fill: ' + hslCss(h, sat, lum + 14, 0.97) + ' !important;',
+        '  --dsw-alias-menu-icon: ' + labelSecondary + ' !important;',
+        '  --dsw-alias-menu-group-header-fill: ' + hslCss(h, sat, lum + 21, 0.80) + ' !important;',
+        '  --dsw-alias-markdown-citation: ' + hslCss(h, sat, lum + 16, 0.88) + ' !important;',
+        '  --dsw-alias-markdown-code-block-banner: ' + hslCss(h, sat, lum + 11, 0.92) + ' !important;',
+        '  --dsw-alias-markdown-code-block: ' + hslCss(h, sat, lum + 6, 0.92) + ' !important;',
+        '  --dsw-alias-markdown-code-segment-selected: ' + hslCss(h, sat, lum + 21, 0.95) + ' !important;',
+        '  --dsw-alias-markdown-code-segment-unselected: ' + hslCss(h, sat, lum + 11, 0.92) + ' !important;',
+        '  --dsw-alias-markdown-inline-code: ' + hslCss(h, sat, lum + 21, 0.95) + ' !important;',
+        '  --dsw-alias-markdown-placeholder: ' + hslCss(h, sat, lum + 11, 0.92) + ' !important;',
+        '  --dsw-alias-markdown-tag: ' + hslCss(h, sat, lum + 21, 0.95) + ' !important;',
+        '}',
+        'body[data-violet-grid="on"] > [role="dialog"][aria-modal="true"][class*="_overlay"] {',
+        '  background: ' + hslCss(h, sat, Math.max(3, lum + 1)) + ' !important;',
+        '}',
+      ];
+      return lines.join('\n');
+    }
 
     function readSettings() {
       try {
@@ -218,17 +352,19 @@ window.__ModuleLoader__.load({
         const parsed = raw === null ? null : JSON.parse(raw);
         const ratio = parsed === null ? NaN : Number(parsed.ratio);
         const speed = parsed === null ? NaN : Number(parsed.speed);
+        const color = parsed === null ? '' : String(parsed.color || '');
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
+          color: /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : DEFAULT_COLOR,
         };
       } catch (error) {
-        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED };
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR };
       }
     }
 
     const initial = readSettings();
-    const state = { ratio: initial.ratio, speed: initial.speed };
+    const state = { ratio: initial.ratio, speed: initial.speed, color: initial.color };
     const listeners = new Set();
 
     function subscribe(listener) {
@@ -238,7 +374,11 @@ window.__ModuleLoader__.load({
 
     function persist() {
       try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ratio: state.ratio, speed: state.speed }));
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          ratio: state.ratio,
+          speed: state.speed,
+          color: state.color,
+        }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
       }
@@ -247,7 +387,7 @@ window.__ModuleLoader__.load({
     function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio, state.speed);
+          listener(state.ratio, state.speed, state.color);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
@@ -266,6 +406,14 @@ window.__ModuleLoader__.load({
       const speed = clamp(Math.round(Number(next)), MIN_SPEED, MAX_SPEED);
       if (!Number.isFinite(speed) || speed === state.speed) return;
       state.speed = speed;
+      persist();
+      emit();
+    }
+
+    function setColor(next) {
+      const color = String(next || '').toLowerCase();
+      if (!/^#[0-9a-fA-F]{6}$/.test(color) || color === state.color) return;
+      state.color = color;
       persist();
       emit();
     }
@@ -329,12 +477,12 @@ window.__ModuleLoader__.load({
       return canvas;
     }
 
-    function buildGlyphAtlas() {
+    function buildGlyphAtlas(palette) {
       const atlas = { base: [], hot: [] };
       for (let index = 0; index < GLYPHS.length; index += 1) {
         const glyph = GLYPHS.charAt(index);
-        atlas.base.push(makeGlyphSprite(glyph, 'rgb(150, 122, 196)'));
-        atlas.hot.push(makeGlyphSprite(glyph, 'rgb(216, 192, 255)'));
+        atlas.base.push(makeGlyphSprite(glyph, palette.ink));
+        atlas.hot.push(makeGlyphSprite(glyph, palette.hot));
       }
       return atlas;
     }
@@ -361,7 +509,8 @@ window.__ModuleLoader__.load({
         this.height = 0;
         this.dpr = 1;
         this.cells = [];
-        this.atlas = buildGlyphAtlas();
+        this.palette = makePalette(state.color);
+        this.atlas = buildGlyphAtlas(this.palette);
         this.ratio = state.ratio;
         this.pointer = { x: -9999, y: -9999, active: false };
         this.trail = [];
@@ -380,10 +529,10 @@ window.__ModuleLoader__.load({
           this.pointer.y = y;
           this.pointer.active = true;
           const now = performance.now();
-          if (now - this.lastTrail > 50) {
+          if (now - this.lastTrail > 30) {
             this.lastTrail = now;
             this.trail.push({ x, y, t: now, strength: 1 });
-            if (this.trail.length > 6) this.trail.shift();
+            if (this.trail.length > 8) this.trail.shift();
           }
         };
         this.onPointerLeave = () => {
@@ -394,6 +543,12 @@ window.__ModuleLoader__.load({
           else this.start();
         };
         this.lastTrail = 0;
+      }
+
+      setColor(color) {
+        this.palette = makePalette(color);
+        this.atlas = buildGlyphAtlas(this.palette);
+        if (this.reduced) this.draw(performance.now());
       }
 
       resize() {
@@ -428,6 +583,8 @@ window.__ModuleLoader__.load({
               sizeGlyph: 19 + hash2(column, row, 61) * 4.2,
               phase: hash2(column, row, 67) * TAU,
               speed: 0.45 + hash2(column, row, 71) * 0.55,
+              evolved: -1,
+              flash: 0,
             });
           }
         }
@@ -479,12 +636,13 @@ window.__ModuleLoader__.load({
         const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 3) : 1;
         const st = t * (state.speed / 100) * effortFactor;
         const squareChance = this.ratio / 100;
+        const palette = this.palette;
 
         /* ground */
         const base = context.createLinearGradient(0, 0, width, height);
-        base.addColorStop(0, '#08040e');
-        base.addColorStop(0.55, '#0e0719');
-        base.addColorStop(1, '#120a20');
+        base.addColorStop(0, palette.bg1);
+        base.addColorStop(0.55, palette.bg2);
+        base.addColorStop(1, palette.bg3);
         context.fillStyle = base;
         context.fillRect(0, 0, width, height);
 
@@ -492,8 +650,8 @@ window.__ModuleLoader__.load({
         const hx1 = width * (0.68 + 0.06 * Math.sin(st * 0.11));
         const hy1 = height * (0.58 + 0.08 * Math.cos(st * 0.09));
         const haze1 = context.createRadialGradient(hx1, hy1, 0, hx1, hy1, Math.max(width, height) * 0.70);
-        haze1.addColorStop(0, busy.running ? 'rgba(122, 80, 204, 0.19)' : 'rgba(108, 68, 188, 0.13)');
-        haze1.addColorStop(0.55, 'rgba(58, 32, 104, 0.05)');
+        haze1.addColorStop(0, palette.haze(busy.running ? 0.15 : 0.10, busy.running ? 52 : 44));
+        haze1.addColorStop(0.55, palette.haze(0.04, busy.running ? 38 : 32));
         haze1.addColorStop(1, 'rgba(0, 0, 0, 0)');
         context.fillStyle = haze1;
         context.fillRect(0, 0, width, height);
@@ -501,7 +659,7 @@ window.__ModuleLoader__.load({
         const hx2 = width * (0.20 + 0.05 * Math.cos(st * 0.13 + 2.0));
         const hy2 = height * (0.30 + 0.06 * Math.sin(st * 0.10 + 1.2));
         const haze2 = context.createRadialGradient(hx2, hy2, 0, hx2, hy2, Math.max(width, height) * 0.55);
-        haze2.addColorStop(0, busy.running ? 'rgba(90, 54, 164, 0.12)' : 'rgba(78, 46, 146, 0.08)');
+        haze2.addColorStop(0, busy.running ? palette.haze(0.10, 46) : palette.haze(0.06, 40));
         haze2.addColorStop(1, 'rgba(0, 0, 0, 0)');
         context.fillStyle = haze2;
         context.fillRect(0, 0, width, height);
@@ -524,26 +682,39 @@ window.__ModuleLoader__.load({
           const cell = cells[index];
           const baseX = cell.x;
           const columnPhase = (cell.column * 0.6180339887) % 1;
-          const fall = st * (38 + columnPhase * 52) + columnPhase * span;
+          const fall = st * (56 + columnPhase * 78) + columnPhase * span;
           const baseY = (cell.y + fall) % span;
 
           // slow breathing field: a drifting cloud modulates every cell
           const cloud = fbm2(
-            cell.x * 0.0042 + st * (busyRunning ? 0.16 : 0.07),
-            cell.y * 0.0045 - st * (busyRunning ? 0.12 : 0.05),
+            cell.x * 0.0042 + st * (busyRunning ? 0.20 : 0.11),
+            cell.y * 0.0045 - st * (busyRunning ? 0.15 : 0.08),
           );
-          const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
-          const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 0.9) + cell.phase);
-          const sweepSpeed = busyRunning ? 420 : 170;
-          const sweepWidth = busyRunning ? 70 : 110;
-          const sweepAlpha = busyRunning ? 0.34 : 0.20;
+          const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 4.2 : 2.2) + cell.phase * 0.5);
+          const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 1.1) + cell.phase);
+          const sweepSpeed = busyRunning ? 520 : 240;
+          const sweepWidth = busyRunning ? 64 : 92;
+          const sweepAlpha = busyRunning ? 0.38 : 0.26;
           const sweep = Math.exp(-Math.pow(((cell.x + cell.y) - ((st * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
           const sweep2 = busyRunning
             ? Math.exp(-Math.pow(((cell.x - cell.y + width) - ((st * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
             : 0;
           const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(st * 3.4) : 1;
+          const band = Math.min(1, sweep + sweep2);
+          // glyphs flash brighter for a moment whenever their character changes
+          const evolving = Math.floor(st * (busyRunning ? 2.6 : 0.9) + cell.phase);
+          if (cell.evolved === -1) {
+            cell.evolved = evolving;
+          } else if (cell.evolved !== evolving) {
+            cell.evolved = evolving;
+            cell.flash = 1;
+          }
+          cell.flash = Math.max(0, cell.flash * 0.90 - 0.008);
+          // the sweep band lifts every cell it passes over
           let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath * flowWave * (busyRunning ? 1.35 : 1)
-            + (sweep + sweep2) * sweepAlpha * pulse;
+            + band * sweepAlpha * pulse
+            + band * 0.14
+            + cell.flash * 0.22;
           if (busyRunning) {
             const clearance = (width + height) * 0.42;
             const ringRadius = Math.sqrt((cell.x - width / 2) * (cell.x - width / 2) + (cell.y - height / 2) * (cell.y - height / 2));
@@ -598,19 +769,20 @@ window.__ModuleLoader__.load({
 
           if (cell.squareNoise < squareChance) {
             const size = cell.sizeSquare;
+            const lit = cell.hot || band > 0.5 || cell.flash > 0.25;
             if (cell.hollow) {
-              context.strokeStyle = cell.hot ? SQ_HOT : SQ_INK;
+              context.strokeStyle = lit ? palette.sqHot : palette.sqInk;
               context.lineWidth = 1;
               context.strokeRect(drawX - size / 2, drawY - size / 2, size, size);
             } else {
-              context.fillStyle = cell.hot ? SQ_HOT : SQ_INK;
+              context.fillStyle = lit ? palette.sqHot : palette.sqInk;
               context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
             }
           } else {
-            const evolving = Math.floor(st * (busyRunning ? 2.6 : 0.9) + cell.phase);
             const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
             const glyphSize = cell.sizeGlyph;
-            const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
+            const lit = cell.hot || cell.flash > 0.2 || band > 0.45;
+            const sprite = lit ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
             context.drawImage(sprite, drawX - glyphSize / 2, drawY - glyphSize / 2, glyphSize, glyphSize);
           }
         }
@@ -619,8 +791,8 @@ window.__ModuleLoader__.load({
         /* soft glow that follows the cursor */
         if (pointer.active) {
           const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 105);
-          glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
-          glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
+          glow.addColorStop(0, palette.haze(0.06, 62));
+          glow.addColorStop(0.6, palette.haze(0.025, 52));
           glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
           context.fillStyle = glow;
           context.fillRect(0, 0, width, height);
@@ -659,6 +831,7 @@ window.__ModuleLoader__.load({
 
         this.unsubscribe = subscribe(() => {
           this.renderer.ratio = state.ratio;
+          this.renderer.setColor(state.color);
         });
         this.onResize = () => {
           this.renderer.resize();
@@ -748,9 +921,11 @@ window.__ModuleLoader__.load({
       };
       const [ratio, setLocalRatio] = React.useState(state.ratio);
       const [speed, setLocalSpeed] = React.useState(state.speed);
-      React.useEffect(() => subscribe((nextRatio, nextSpeed) => {
+      const [color, setLocalColor] = React.useState(state.color);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor) => {
         setLocalRatio(nextRatio);
         setLocalSpeed(nextSpeed);
+        setLocalColor(nextColor);
       }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
@@ -793,6 +968,18 @@ window.__ModuleLoader__.load({
             onChange: (event) => setSpeed(event.target.value),
           }),
         ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--color', key: 'color-row' }, [
+          h('span', { className: 'vg-panel__tag', key: 'color-left' }, translate('panel.color')),
+          h('input', {
+            key: 'color-input',
+            className: 'vg-panel__color',
+            type: 'color',
+            value: color,
+            'aria-label': translate('panel.colorAria'),
+            onChange: (event) => setColor(event.target.value),
+          }),
+          h('span', { className: 'vg-panel__tag', key: 'color-right' }, color.toUpperCase()),
+        ]),
         h('div', { className: 'vg-panel__meta', key: 'meta' }, [
           h('span', { className: 'vg-panel__hint', key: 'hint' }, translate('panel.hint')),
           h('button', {
@@ -810,10 +997,28 @@ window.__ModuleLoader__.load({
       style.dataset.plugin = PACKAGE_ID;
       style.textContent = CSS;
       document.head.appendChild(style);
+
+      // the colour block is regenerated whenever the background colour changes
+      const themeStyle = document.createElement('style');
+      themeStyle.dataset.plugin = PACKAGE_ID + ':theme';
+      themeStyle.textContent = themeCss(state.color);
+      document.head.appendChild(themeStyle);
+      const unsubscribeTheme = subscribe(() => {
+        themeStyle.textContent = themeCss(state.color);
+      });
+
       if (typeof ctx.effect === 'function') {
-        ctx.effect(() => () => style.remove(), 'violet-grid: theme styles');
+        ctx.effect(() => () => {
+          unsubscribeTheme();
+          themeStyle.remove();
+          style.remove();
+        }, 'violet-grid: theme styles');
       } else if (typeof ctx.on === 'function') {
-        ctx.on('dispose', () => style.remove());
+        ctx.on('dispose', () => {
+          unsubscribeTheme();
+          themeStyle.remove();
+          style.remove();
+        });
       }
 
       if (ctx.locale && typeof ctx.locale.register === 'function') {
