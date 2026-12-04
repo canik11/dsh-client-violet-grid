@@ -4,10 +4,10 @@
  * The theme owns three things:
  *   1. an animated canvas backdrop inside the conversation column, painted
  *      from a drifting noise field: small squares and hex glyphs whose
- *      brightness breathes, and that react to the pointer (hover glow,
- *      trails and click ripples);
+ *      brightness breathes and parts around the pointer;
  *   2. the DSH colour tokens, remapped to a deep, muted violet palette;
- *   3. a ratio slider (0 = all glyphs, 100 = all squares) on the bundle page.
+ *   3. a ratio slider (0 = all glyphs, 100 = all squares) on the bundle page;
+ *   4. a busier variant of the field while any session is running.
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-client-violet-grid',
@@ -20,10 +20,20 @@ window.__ModuleLoader__.load({
     const DEFAULT_RATIO = 50;
     const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
+    // Live "the agent is running" signal. BusyBridge publishes it from the
+    // session status hook; every backdrop renderer consumes it each frame.
+    const busy = { running: false };
+    const busyListeners = new Set();
+    const setBusy = (running) => {
+      if (busy.running === running) return;
+      busy.running = running;
+      for (const listener of busyListeners) listener(running);
+    };
+
     const LOCALE = {
       zh: {
         'panel.title': '暗紫数码方格',
-        'panel.desc': '背景由小方格与十六进制字符拼成，会缓慢流动；鼠标移动、按下也有响应。拖动滑杆调整两者的比例。',
+        'panel.desc': '背景由小方格与十六进制字符拼成，会缓慢流动；鼠标移动会把附近的方格和字符向两边挤开。有任务运行时背景会切换成更亮的忙碌效果。拖动滑杆调整两者的比例。',
         'panel.squares': '方格',
         'panel.chars': '字符',
         'panel.ratioAria': '方格与字符的比例',
@@ -32,7 +42,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         'panel.title': 'Violet Grid',
-        'panel.desc': 'The backdrop mixes small squares with hex glyphs, drifts slowly and reacts to the pointer. Drag the slider to set the mix.',
+        'panel.desc': 'The backdrop mixes small squares with hex glyphs, drifts slowly and parts around the pointer. While a task is running it switches to a busier variant. Drag the slider to set the mix.',
         'panel.squares': 'Squares',
         'panel.chars': 'Glyphs',
         'panel.ratioAria': 'Squares to glyphs ratio',
@@ -420,7 +430,7 @@ window.__ModuleLoader__.load({
         const hx1 = width * (0.68 + 0.06 * Math.sin(t * 0.11));
         const hy1 = height * (0.58 + 0.08 * Math.cos(t * 0.09));
         const haze1 = context.createRadialGradient(hx1, hy1, 0, hx1, hy1, Math.max(width, height) * 0.70);
-        haze1.addColorStop(0, 'rgba(108, 68, 188, 0.13)');
+        haze1.addColorStop(0, busy.running ? 'rgba(122, 80, 204, 0.19)' : 'rgba(108, 68, 188, 0.13)');
         haze1.addColorStop(0.55, 'rgba(58, 32, 104, 0.05)');
         haze1.addColorStop(1, 'rgba(0, 0, 0, 0)');
         context.fillStyle = haze1;
@@ -429,7 +439,7 @@ window.__ModuleLoader__.load({
         const hx2 = width * (0.20 + 0.05 * Math.cos(t * 0.13 + 2.0));
         const hy2 = height * (0.30 + 0.06 * Math.sin(t * 0.10 + 1.2));
         const haze2 = context.createRadialGradient(hx2, hy2, 0, hx2, hy2, Math.max(width, height) * 0.55);
-        haze2.addColorStop(0, 'rgba(78, 46, 146, 0.08)');
+        haze2.addColorStop(0, busy.running ? 'rgba(90, 54, 164, 0.12)' : 'rgba(78, 46, 146, 0.08)');
         haze2.addColorStop(1, 'rgba(0, 0, 0, 0)');
         context.fillStyle = haze2;
         context.fillRect(0, 0, width, height);
@@ -453,11 +463,28 @@ window.__ModuleLoader__.load({
           const y = cell.y;
 
           // slow breathing field: a drifting cloud modulates every cell
-          const cloud = fbm2(x * 0.0042 + t * 0.07, y * 0.0045 - t * 0.05);
-          const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * 1.6 + cell.phase * 0.5);
-          const breath = 0.85 + 0.15 * Math.sin(t * 0.9 + cell.phase);
-          const sweep = Math.exp(-Math.pow(((x + y) - ((t * 170) % (width + height + 240))) / 110, 2));
-          let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath * flowWave + sweep * 0.20;
+          const busyRunning = busy.running;
+          const cloud = fbm2(
+            x * 0.0042 + t * (busyRunning ? 0.16 : 0.07),
+            y * 0.0045 - t * (busyRunning ? 0.12 : 0.05),
+          );
+          const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
+          const breath = 0.85 + 0.15 * Math.sin(t * (busyRunning ? 1.6 : 0.9) + cell.phase);
+          const sweepSpeed = busyRunning ? 420 : 170;
+          const sweepWidth = busyRunning ? 70 : 110;
+          const sweepAlpha = busyRunning ? 0.34 : 0.20;
+          const sweep = Math.exp(-Math.pow(((x + y) - ((t * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
+          const sweep2 = busyRunning
+            ? Math.exp(-Math.pow(((x - y + width) - ((t * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
+            : 0;
+          const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(t * 3.4) : 1;
+          let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath * flowWave * (busyRunning ? 1.35 : 1)
+            + (sweep + sweep2) * sweepAlpha * pulse;
+          if (busyRunning) {
+            const clearance = (width + height) * 0.42;
+            const ringRadius = Math.sqrt((x - width / 2) * (x - width / 2) + (y - height / 2) * (y - height / 2));
+            alpha += Math.exp(-Math.pow((ringRadius - ((t * 260) % clearance)) / 40, 2)) * 0.30 * pulse;
+          }
 
           // the pointer pushes cells away from itself (a "parting" field)
           let offsetX = 0;
@@ -515,7 +542,7 @@ window.__ModuleLoader__.load({
               context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
             }
           } else {
-            const evolving = Math.floor(t * 0.9 + cell.phase);
+            const evolving = Math.floor(t * (busy.running ? 2.6 : 0.9) + cell.phase);
             const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
             const glyphSize = cell.sizeGlyph;
             const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
@@ -626,6 +653,19 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // Invisible slot occupant that republishes the session's running state.
+    function BusyBridge(props) {
+      const running = props.useSessionStatus((snapshot) => {
+        const status = snapshot.get(props.sessionId);
+        return status !== undefined && status.running === true;
+      });
+      React.useEffect(() => {
+        setBusy(running);
+        return () => setBusy(false);
+      }, [running]);
+      return null;
+    }
+
     function SettingsPanel(props) {
       const translate = (key) => {
         if (typeof props.t === 'function') {
@@ -705,6 +745,12 @@ window.__ModuleLoader__.load({
         locale: PACKAGE_ID,
         inject: () => ({ t: translate }),
       }, SettingsPanel));
+
+      ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+        name: 'conversation.composer.dock',
+        id: 'violet-grid-busy-bridge',
+        order: 20,
+      }, BusyBridge));
     }
 
     return {

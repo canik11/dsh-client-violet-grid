@@ -97,6 +97,24 @@
         font-size: 11px;
         color: rgba(157, 143, 184, 0.75);
       }
+
+      .busy-row {
+        margin-top: 12px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .busy-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .busy-toggle input {
+        accent-color: var(--accent);
+      }
     </style>
   </head>
   <body>
@@ -111,6 +129,12 @@
         <span>方格 <strong id="square-label">50%</strong></span>
         <input id="ratio" type="range" min="0" max="100" value="50" />
         <span>字符 <strong id="glyph-label">50%</strong></span>
+      </div>
+      <div class="busy-row">
+        <label class="busy-toggle">
+          <input id="busy" type="checkbox" />
+          <span>模拟 agent 忙碌时的背景（数据流加速 + 雷达脉冲）</span>
+        </label>
       </div>
       <div class="footnote">左边是方格，右边是字符，默认五五开。</div>
     </div>
@@ -136,6 +160,7 @@
         const ratioInput = document.getElementById('ratio');
         const squareLabel = document.getElementById('square-label');
         const glyphLabel = document.getElementById('glyph-label');
+        const busyInput = document.getElementById('busy');
 
         function clamp(value, min, max) {
           return Math.min(max, Math.max(min, value));
@@ -201,6 +226,7 @@
             this.context = canvasEl.getContext('2d');
             this.atlas = buildAtlas();
             this.ratio = 50;
+            this.busy = false;
             this.pointer = { x: -9999, y: -9999, active: false };
             this.trail = [];
             this.lastTrail = 0;
@@ -321,8 +347,8 @@
               width * 0.68, height * 0.42, 0,
               width * 0.68, height * 0.42, Math.max(width, height) * 0.75,
             );
-            fog.addColorStop(0, 'rgba(96, 60, 170, 0.13)');
-            fog.addColorStop(0.55, 'rgba(58, 32, 108, 0.08)');
+            fog.addColorStop(0, this.busy ? 'rgba(110, 70, 190, 0.19)' : 'rgba(96, 60, 170, 0.13)');
+            fog.addColorStop(0.55, this.busy ? 'rgba(66, 38, 122, 0.12)' : 'rgba(58, 32, 108, 0.08)');
             fog.addColorStop(1, 'rgba(0, 0, 0, 0)');
             context.fillStyle = fog;
             context.fillRect(0, 0, width, height);
@@ -333,13 +359,27 @@
               const cell = cells[index];
               const x = cell.x;
               const y = cell.y;
-              const cloud = fbm2(x * 0.0032 + t * 0.05, y * 0.0042 - t * 0.04, 17);
-              const drift = fbm2(x * 0.006 + t * 0.06, y * 0.006, 53);
+              const busyRunning = this.busy;
+              const cloud = fbm2(x * 0.0032 + t * (busyRunning ? 0.12 : 0.05), y * 0.0042 - t * (busyRunning ? 0.10 : 0.04), 17);
+              const drift = fbm2(x * 0.006 + t * (busyRunning ? 0.14 : 0.06), y * 0.006, 53);
               const cover = clamp((cloud + drift * 0.7 - 1.05) * 1.6 + 0.22, 0.28, 1);
-              const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * 1.6 + cell.phase * 0.5);
-              const breath = 0.85 + 0.15 * Math.sin(t * 0.9 + cell.phase * 0.35);
-              const sweep = Math.exp(-Math.pow(((x + y) - ((t * 170) % (width + height + 240))) / 110, 2));
-              let alpha = cell.alphaSeed * cover * breath * flowWave + sweep * 0.20;
+              const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
+              const breath = 0.85 + 0.15 * Math.sin(t * (busyRunning ? 1.6 : 0.9) + cell.phase * 0.35);
+              const sweepSpeed = busyRunning ? 420 : 170;
+              const sweepWidth = busyRunning ? 70 : 110;
+              const sweepAlpha = busyRunning ? 0.34 : 0.20;
+              const sweep = Math.exp(-Math.pow(((x + y) - ((t * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
+              const sweep2 = busyRunning
+                ? Math.exp(-Math.pow(((x - y + width) - ((t * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
+                : 0;
+              const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(t * 3.4) : 1;
+              let alpha = cell.alphaSeed * cover * breath * flowWave * (busyRunning ? 1.35 : 1)
+                + (sweep + sweep2) * sweepAlpha * pulse;
+              if (busyRunning) {
+                const clearance = (width + height) * 0.42;
+                const ringRadius = Math.sqrt((x - width / 2) * (x - width / 2) + (y - height / 2) * (y - height / 2));
+                alpha += Math.exp(-Math.pow((ringRadius - ((t * 260) % clearance)) / 40, 2)) * 0.30 * pulse;
+              }
 
               // the pointer pushes cells away from itself
               let offsetX = 0;
@@ -395,7 +435,7 @@
                   context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
                 }
               } else {
-                const evolving = Math.floor(t * 0.9 + cell.phase);
+                const evolving = Math.floor(t * (this.busy ? 2.6 : 0.9) + cell.phase);
                 const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
                 const glyphSize = cell.sizeGlyph;
                 const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
@@ -456,6 +496,13 @@
           const seconds = Number(timeParam);
           if (Number.isFinite(seconds)) field.startedAt = performance.now() - seconds * 1000;
         }
+
+        // dev helper: ?busy=1 shows the agent-running background
+        busyInput.checked = params.get('busy') === '1';
+        field.busy = busyInput.checked;
+        busyInput.addEventListener('change', () => {
+          field.busy = busyInput.checked;
+        });
 
         renderRatio();
         field.start();
