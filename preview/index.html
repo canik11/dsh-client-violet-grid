@@ -128,9 +128,9 @@
         const GL_INK = 'rgb(146, 118, 192)';
         const GL_HOT = 'rgb(210, 184, 255)';
 
-        const PUSH_RADIUS = 170;
+        const PUSH_RADIUS = 85;
         const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
-        const PUSH_MAX = 34;
+        const PUSH_MAX = 17;
 
         const canvas = document.getElementById('field');
         const ratioInput = document.getElementById('ratio');
@@ -333,11 +333,13 @@
               const cell = cells[index];
               const x = cell.x;
               const y = cell.y;
-              const cloud = fbm2(x * 0.0032 + t * 0.022, y * 0.0042 - t * 0.016, 17);
-              const drift = fbm2(x * 0.006 + t * 0.03, y * 0.006, 53);
+              const cloud = fbm2(x * 0.0032 + t * 0.05, y * 0.0042 - t * 0.04, 17);
+              const drift = fbm2(x * 0.006 + t * 0.06, y * 0.006, 53);
               const cover = clamp((cloud + drift * 0.7 - 1.05) * 1.6 + 0.22, 0.28, 1);
-              const breath = 0.82 + 0.18 * Math.sin(t * 0.6 + cell.phase * 0.35);
-              let alpha = cell.alphaSeed * cover * breath;
+              const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * 1.6 + cell.phase * 0.5);
+              const breath = 0.85 + 0.15 * Math.sin(t * 0.9 + cell.phase * 0.35);
+              const sweep = Math.exp(-Math.pow(((x + y) - ((t * 170) % (width + height + 240))) / 110, 2));
+              let alpha = cell.alphaSeed * cover * breath * flowWave + sweep * 0.20;
 
               // the pointer pushes cells away from itself
               let offsetX = 0;
@@ -393,7 +395,7 @@
                   context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
                 }
               } else {
-                const evolving = Math.floor(t * 0.55 + cell.phase);
+                const evolving = Math.floor(t * 0.9 + cell.phase);
                 const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
                 const glyphSize = cell.sizeGlyph;
                 const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
@@ -403,7 +405,7 @@
 
             // soft glow that follows the cursor
             if (pointer.active) {
-              const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 210);
+              const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 105);
               glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
               glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
               glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -440,13 +442,19 @@
             const now = performance.now();
             for (let index = 0; index < 5; index += 1) {
               field.trail.push({
-                x: coords[0] - 44 * (index + 1),
+                x: coords[0] - 22 * (index + 1),
                 y: coords[1] + 14 * Math.sin(index * 1.3),
                 t: now - index * 60,
                 strength: 0.9 - index * 0.12,
               });
             }
           }
+        }
+        // dev helper: ?t=3 advances the animation clock for stable screenshots
+        const timeParam = params.get('t');
+        if (timeParam) {
+          const seconds = Number(timeParam);
+          if (Number.isFinite(seconds)) field.startedAt = performance.now() - seconds * 1000;
         }
 
         renderRatio();

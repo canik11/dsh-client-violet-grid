@@ -216,9 +216,9 @@ window.__ModuleLoader__.load({
     // 30 fps is enough for a slow field and keeps the main thread quiet.
     const FRAME_MS = 33;
     // radius (px) inside which the pointer pushes cells away from itself
-    const PUSH_RADIUS = 170;
+    const PUSH_RADIUS = 85;
     const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
-    const PUSH_MAX = 34;
+    const PUSH_MAX = 17;
 
     function hash2(x, y, seed) {
       let n = Math.imul(x + 1, 0x27d4eb2d) ^ Math.imul(y + 1, 0x165667b1) ^ Math.imul(seed + 1, 0x9e3779b1);
@@ -453,9 +453,11 @@ window.__ModuleLoader__.load({
           const y = cell.y;
 
           // slow breathing field: a drifting cloud modulates every cell
-          const cloud = fbm2(x * 0.0062 + t * 0.045, y * 0.0062 + t * 0.032);
-          const breath = 0.80 + 0.20 * Math.sin(t * 0.8 + cell.phase);
-          let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath;
+          const cloud = fbm2(x * 0.0042 + t * 0.07, y * 0.0045 - t * 0.05);
+          const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * 1.6 + cell.phase * 0.5);
+          const breath = 0.85 + 0.15 * Math.sin(t * 0.9 + cell.phase);
+          const sweep = Math.exp(-Math.pow(((x + y) - ((t * 170) % (width + height + 240))) / 110, 2));
+          let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath * flowWave + sweep * 0.20;
 
           // the pointer pushes cells away from itself (a "parting" field)
           let offsetX = 0;
@@ -513,7 +515,7 @@ window.__ModuleLoader__.load({
               context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
             }
           } else {
-            const evolving = Math.floor(t * 0.55 + cell.phase);
+            const evolving = Math.floor(t * 0.9 + cell.phase);
             const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
             const glyphSize = cell.sizeGlyph;
             const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
@@ -524,7 +526,7 @@ window.__ModuleLoader__.load({
 
         /* soft glow that follows the cursor */
         if (pointer.active) {
-          const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 210);
+          const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 105);
           glow.addColorStop(0, 'rgba(150, 112, 232, 0.06)');
           glow.addColorStop(0.6, 'rgba(120, 82, 200, 0.025)');
           glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
