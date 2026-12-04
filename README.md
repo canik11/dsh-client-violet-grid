@@ -33,6 +33,7 @@ dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 | `docs/preview.svg` | 详情页展示图（640×300，内嵌桌宠贴图） |
 | `preview/index.html` | 独立预览页（不依赖 DSH） |
 | `scripts/` | 上架前自检脚本，见 [`scripts/README.md`](scripts/README.md) |
+| `docs/MARKET-SUBMIT.md` | 上架 dshmarkt（awesome-dsh-plugin 条目）的操作手册 |
 
 ## 本地预览
 
