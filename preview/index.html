@@ -286,6 +286,10 @@
       </div>
       <div class="busy-row">
         <label class="busy-toggle">
+          <input id="whale-toggle" type="checkbox" checked />
+          <span>显示鲸鱼桌宠</span>
+        </label>
+        <label class="busy-toggle">
           <input id="busy" type="checkbox" />
           <span>模拟 agent 忙碌时的背景（按思考强度加速 + 雷达脉冲）</span>
         </label>
@@ -873,6 +877,13 @@
         const whaleImages = {};
         const whaleCanvas = document.getElementById('whale');
         const whaleBob = document.querySelector('.whale-bob');
+        const whaleDock = document.getElementById('whale-dock');
+        const whaleToggle = document.getElementById('whale-toggle');
+        if (whaleToggle !== null) {
+          whaleToggle.addEventListener('change', () => {
+            whaleDock.style.display = whaleToggle.checked ? '' : 'none';
+          });
+        }
         const forcedWhaleMode = params.get('whale');
         const currentWhaleMode = () => {
           if (forcedWhaleMode === 'work' || forcedWhaleMode === 'sleep') return forcedWhaleMode;

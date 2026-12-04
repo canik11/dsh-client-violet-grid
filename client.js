@@ -76,6 +76,8 @@ window.__ModuleLoader__.load({
         'panel.color': '背景色',
         'panel.colorAria': '选择背景颜色',
         'panel.transparent': '透明',
+        'panel.whale': '显示鲸鱼桌宠',
+        'panel.whaleAria': '在输入框上方显示鲸鱼桌宠',
         'panel.hint': '改动即时生效，并保存在本机浏览器里。忙碌时按思考强度再加速（off×2、low×3、high×4、max×5）。',
         'panel.reset': '恢复五五开',
       },
@@ -90,6 +92,8 @@ window.__ModuleLoader__.load({
         'panel.color': 'Backdrop',
         'panel.colorAria': 'Pick the background color',
         'panel.transparent': 'Transparent',
+        'panel.whale': 'Show whale desk pet',
+        'panel.whaleAria': 'Show the whale above the composer',
         'panel.hint': 'Changes apply immediately and are saved in this browser. Busy sessions accelerate by reasoning effort (off×2, low×3, high×4, max×5).',
         'panel.reset': 'Reset to 50/50',
       },
@@ -225,7 +229,10 @@ window.__ModuleLoader__.load({
       '.vg-whale { display: flex; justify-content: center; align-items: flex-end; height: 56px; pointer-events: none; }',
       '.vg-whale__bob { animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
       '.vg-whale__canvas { width: 96px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
+      '.vg-whale__canvas.is-dragging { position: fixed; z-index: 60; margin: 0; transition: none; transform: none !important; }',
       '.vg-whale__canvas:active { cursor: grabbing; }',
+      '.vg-panel__row--toggle { gap: 10px; }',
+      '.vg-panel__toggle { width: 16px; height: 16px; accent-color: #7f55e8; cursor: pointer; }',
       '@keyframes vg-whale-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }',
     ].join('\n');
 
@@ -374,18 +381,20 @@ window.__ModuleLoader__.load({
         const ratio = parsed === null ? NaN : Number(parsed.ratio);
         const speed = parsed === null ? NaN : Number(parsed.speed);
         const color = parsed === null ? '' : String(parsed.color || '');
+        const whale = parsed === null || parsed.whale !== false;
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
           color: /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : (color === 'transparent' ? 'transparent' : DEFAULT_COLOR),
+          whale,
         };
       } catch (error) {
-        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR };
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true };
       }
     }
 
     const initial = readSettings();
-    const state = { ratio: initial.ratio, speed: initial.speed, color: initial.color };
+    const state = { ratio: initial.ratio, speed: initial.speed, color: initial.color, whale: initial.whale };
     const listeners = new Set();
 
     function subscribe(listener) {
@@ -399,6 +408,7 @@ window.__ModuleLoader__.load({
           ratio: state.ratio,
           speed: state.speed,
           color: state.color,
+          whale: state.whale,
         }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
@@ -408,7 +418,7 @@ window.__ModuleLoader__.load({
     function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio, state.speed, state.color);
+          listener(state.ratio, state.speed, state.color, state.whale);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
@@ -435,6 +445,14 @@ window.__ModuleLoader__.load({
       const color = String(next || '').toLowerCase();
       if (!/^#[0-9a-fA-F]{6}$/.test(color) || color === state.color) return;
       state.color = color;
+      persist();
+      emit();
+    }
+
+    function setWhaleVisible(next) {
+      const whale = next === true;
+      if (whale === state.whale) return;
+      state.whale = whale;
       persist();
       emit();
     }
@@ -1066,6 +1084,18 @@ window.__ModuleLoader__.load({
       }, []);
 
       const floatRef = React.useRef(null);
+      const [hidden, setHidden] = React.useState(!state.whale);
+
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale) => {
+        setHidden(!showWhale);
+      }), []);
+
+      React.useEffect(() => {
+        if (!hidden) return;
+        const floating = floatRef.current;
+        if (floating !== null && floating.parentNode !== null) floating.parentNode.removeChild(floating);
+        floatRef.current = null;
+      }, [hidden]);
 
       React.useEffect(() => () => {
         const floating = floatRef.current;
@@ -1077,63 +1107,62 @@ window.__ModuleLoader__.load({
 
       const onPointerDown = React.useCallback((event) => {
         if (event.button !== 0) return;
-        const rect = event.currentTarget.getBoundingClientRect();
+        const canvas = event.currentTarget;
+        const rect = canvas.getBoundingClientRect();
         dragRef.current = {
           id: event.pointerId,
+          canvas,
           offsetX: event.clientX - rect.left,
           offsetY: event.clientY - rect.top,
           startX: event.clientX,
           startY: event.clientY,
           started: false,
         };
-        if (typeof event.currentTarget.setPointerCapture === 'function') {
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }
+        if (typeof event.preventDefault === 'function') event.preventDefault();
       }, []);
 
-      const onPointerMove = React.useCallback((event) => {
-        const drag = dragRef.current;
-        if (drag === null || drag.id !== event.pointerId) return;
-        const canvas = event.currentTarget;
-        if (!drag.started) {
-          if (Math.abs(event.clientX - drag.startX) < 3 && Math.abs(event.clientY - drag.startY) < 3) return;
-          drag.started = true;
-          document.body.appendChild(canvas);
-          canvas.style.position = 'fixed';
-          canvas.style.margin = '0';
-          canvas.style.zIndex = '60';
-          floatRef.current = canvas;
-        }
-        const width = 96;
-        const height = 78;
-        const left = Math.max(WINDOW_MARGIN, Math.min(window.innerWidth - width - WINDOW_MARGIN, event.clientX - drag.offsetX));
-        const top = Math.max(WINDOW_MARGIN, Math.min(window.innerHeight - height - WINDOW_MARGIN, event.clientY - drag.offsetY));
-        canvas.style.left = left + 'px';
-        canvas.style.top = top + 'px';
-      }, []);
-
-      const onPointerUp = React.useCallback((event) => {
-        const drag = dragRef.current;
-        if (drag === null) return;
-        dragRef.current = null;
-        if (typeof event.currentTarget.releasePointerCapture === 'function') {
-          try {
-            event.currentTarget.releasePointerCapture(drag.id);
-          } catch (error) {
-            /* release is best effort */
+      // React's synthetic events stop reaching the canvas once it is moved out of
+      // the plugin's React root, so the drag runs on native window listeners.
+      React.useEffect(() => {
+        const move = (event) => {
+          const drag = dragRef.current;
+          if (drag === null || drag.id !== event.pointerId) return;
+          const canvas = drag.canvas;
+          if (!drag.started) {
+            if (Math.abs(event.clientX - drag.startX) < 3 && Math.abs(event.clientY - drag.startY) < 3) return;
+            drag.started = true;
+            canvas.style.transform = 'none';
+            canvas.classList.add('is-dragging');
+            document.body.appendChild(canvas);
+            floatRef.current = canvas;
           }
-        }
+          const width = 96;
+          const height = 78;
+          const left = Math.max(WINDOW_MARGIN, Math.min(window.innerWidth - width - WINDOW_MARGIN, event.clientX - drag.offsetX));
+          const top = Math.max(WINDOW_MARGIN, Math.min(window.innerHeight - height - WINDOW_MARGIN, event.clientY - drag.offsetY));
+          canvas.style.left = left + 'px';
+          canvas.style.top = top + 'px';
+        };
+        const up = () => {
+          if (dragRef.current === null) return;
+          dragRef.current = null;
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+        return () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          window.removeEventListener('pointercancel', up);
+        };
       }, []);
 
-      return h('div', { className: 'vg-whale', 'aria-hidden': true },
+      return h('div', { className: 'vg-whale', 'aria-hidden': true, style: hidden ? { display: 'none' } : undefined },
         h('div', { className: 'vg-whale__bob' },
           h('canvas', {
             ref: canvasRef,
             className: 'vg-whale__canvas',
             onPointerDown,
-            onPointerMove,
-            onPointerUp,
-            onPointerCancel: onPointerUp,
             style: {
               transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
             },
@@ -1153,10 +1182,12 @@ window.__ModuleLoader__.load({
       const [ratio, setLocalRatio] = React.useState(state.ratio);
       const [speed, setLocalSpeed] = React.useState(state.speed);
       const [color, setLocalColor] = React.useState(state.color);
-      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor) => {
+      const [whale, setLocalWhale] = React.useState(state.whale);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale) => {
         setLocalRatio(nextRatio);
         setLocalSpeed(nextSpeed);
         setLocalColor(nextColor);
+        setLocalWhale(showWhale);
       }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
@@ -1222,6 +1253,17 @@ window.__ModuleLoader__.load({
             })),
           ),
           h('span', { className: 'vg-panel__tag', key: 'color-right' }, color === 'transparent' ? translate('panel.transparent') : color.toUpperCase()),
+        ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--toggle', key: 'whale-row' }, [
+          h('input', {
+            key: 'whale-toggle',
+            className: 'vg-panel__toggle',
+            type: 'checkbox',
+            checked: whale,
+            'aria-label': translate('panel.whaleAria'),
+            onChange: (event) => setWhaleVisible(event.target.checked),
+          }),
+          h('span', { className: 'vg-panel__tag', key: 'whale-label' }, translate('panel.whale')),
         ]),
         h('div', { className: 'vg-panel__meta', key: 'meta' }, [
           h('span', { className: 'vg-panel__hint', key: 'hint' }, translate('panel.hint')),
