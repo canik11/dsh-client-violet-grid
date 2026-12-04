@@ -115,6 +115,26 @@
       .busy-toggle input {
         accent-color: var(--accent);
       }
+
+      #speed-row {
+        margin-top: 10px;
+      }
+
+      .effort-pick {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .effort-pick select {
+        padding: 3px 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: rgba(12, 8, 21, 0.9);
+        color: var(--ink);
+        font-size: 11px;
+      }
     </style>
   </head>
   <body>
@@ -124,19 +144,34 @@
 
     <div class="panel">
       <h1>暗紫数码方格 · 预览</h1>
-      <p>背景一直在缓慢流动。鼠标在画面上移动时，附近的方格和字符会被向两边挤开。</p>
+      <p>背景一直在缓慢流动，并像数据雨一样逐列下落。鼠标在画面上移动时，附近的方格和字符会被向两边挤开。</p>
       <div class="ratio-row">
         <span>方格 <strong id="square-label">50%</strong></span>
         <input id="ratio" type="range" min="0" max="100" value="50" />
         <span>字符 <strong id="glyph-label">50%</strong></span>
       </div>
+      <div class="ratio-row" id="speed-row">
+        <span>速度 <strong id="speed-label">100%</strong></span>
+        <input id="speed" type="range" min="25" max="200" step="5" value="100" />
+      </div>
       <div class="busy-row">
         <label class="busy-toggle">
           <input id="busy" type="checkbox" />
-          <span>模拟 agent 忙碌时的背景（数据流加速 + 雷达脉冲）</span>
+          <span>模拟 agent 忙碌时的背景（按思考强度加速 + 雷达脉冲）</span>
+        </label>
+        <label class="effort-pick">
+          <span>思考强度</span>
+          <select id="effort">
+            <option value="default">default</option>
+            <option value="off">off ×2</option>
+            <option value="low">low ×3</option>
+            <option value="medium">medium ×3.5</option>
+            <option value="high">high ×4</option>
+            <option value="max">max ×5</option>
+          </select>
         </label>
       </div>
-      <div class="footnote">左边是方格，右边是字符，默认五五开。</div>
+      <div class="footnote">左边是方格，右边是字符，默认五五开。速度滑杆控制默认流动速度。</div>
     </div>
 
     <script>
@@ -155,11 +190,15 @@
         const PUSH_RADIUS = 85;
         const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
         const PUSH_MAX = 17;
+        const EFFORT_FACTOR = { off: 2, low: 3, medium: 3.5, high: 4, max: 5 };
 
         const canvas = document.getElementById('field');
         const ratioInput = document.getElementById('ratio');
         const squareLabel = document.getElementById('square-label');
         const glyphLabel = document.getElementById('glyph-label');
+        const speedInput = document.getElementById('speed');
+        const speedLabel = document.getElementById('speed-label');
+        const effortInput = document.getElementById('effort');
         const busyInput = document.getElementById('busy');
 
         function clamp(value, min, max) {
@@ -226,6 +265,8 @@
             this.context = canvasEl.getContext('2d');
             this.atlas = buildAtlas();
             this.ratio = 50;
+            this.speed = 100;
+            this.effort = 'default';
             this.busy = false;
             this.pointer = { x: -9999, y: -9999, active: false };
             this.trail = [];
@@ -249,6 +290,12 @@
 
           get squareChance() {
             return this.ratio / 100;
+          }
+
+          get speedScale() {
+            const base = this.speed / 100;
+            if (!this.busy) return base;
+            return base * (EFFORT_FACTOR[this.effort] ?? 3);
           }
 
           setPointer(clientX, clientY) {
@@ -334,6 +381,7 @@
             if (!width || !height) return;
             const context = this.context;
             const t = (now - this.startedAt) / 1000;
+            const st = t * this.speedScale;
             const cells = this.cells;
             const pointer = this.pointer;
             const trail = this.trail;
@@ -355,40 +403,45 @@
 
             const squareChance = this.squareChance;
 
+            const span = this.rows * CELL;
             for (let index = 0; index < cells.length; index += 1) {
               const cell = cells[index];
-              const x = cell.x;
-              const y = cell.y;
+              const baseX = cell.x;
+              const columnPhase = (cell.column * 0.6180339887) % 1;
+              const fall = st * (38 + columnPhase * 52) + columnPhase * span;
+              const baseY = (cell.y + fall) % span;
+
               const busyRunning = this.busy;
-              const cloud = fbm2(x * 0.0032 + t * (busyRunning ? 0.12 : 0.05), y * 0.0042 - t * (busyRunning ? 0.10 : 0.04), 17);
-              const drift = fbm2(x * 0.006 + t * (busyRunning ? 0.14 : 0.06), y * 0.006, 53);
+              const cloud = fbm2(cell.x * 0.0032 + st * (busyRunning ? 0.12 : 0.05), cell.y * 0.0042 - st * (busyRunning ? 0.10 : 0.04), 17);
+              const drift = fbm2(cell.x * 0.006 + st * (busyRunning ? 0.14 : 0.06), cell.y * 0.006, 53);
               const cover = clamp((cloud + drift * 0.7 - 1.05) * 1.6 + 0.22, 0.28, 1);
-              const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
-              const breath = 0.85 + 0.15 * Math.sin(t * (busyRunning ? 1.6 : 0.9) + cell.phase * 0.35);
+              const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
+              const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 0.9) + cell.phase * 0.35);
               const sweepSpeed = busyRunning ? 420 : 170;
               const sweepWidth = busyRunning ? 70 : 110;
               const sweepAlpha = busyRunning ? 0.34 : 0.20;
-              const sweep = Math.exp(-Math.pow(((x + y) - ((t * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
+              const sweep = Math.exp(-Math.pow(((cell.x + cell.y) - ((st * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
               const sweep2 = busyRunning
-                ? Math.exp(-Math.pow(((x - y + width) - ((t * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
+                ? Math.exp(-Math.pow(((cell.x - cell.y + width) - ((st * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
                 : 0;
-              const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(t * 3.4) : 1;
+              const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(st * 3.4) : 1;
               let alpha = cell.alphaSeed * cover * breath * flowWave * (busyRunning ? 1.35 : 1)
                 + (sweep + sweep2) * sweepAlpha * pulse;
               if (busyRunning) {
                 const clearance = (width + height) * 0.42;
-                const ringRadius = Math.sqrt((x - width / 2) * (x - width / 2) + (y - height / 2) * (y - height / 2));
-                alpha += Math.exp(-Math.pow((ringRadius - ((t * 260) % clearance)) / 40, 2)) * 0.30 * pulse;
+                const ringRadius = Math.sqrt((cell.x - width / 2) * (cell.x - width / 2) + (cell.y - height / 2) * (cell.y - height / 2));
+                alpha += Math.exp(-Math.pow((ringRadius - ((st * 260) % clearance)) / 40, 2)) * 0.30 * pulse;
               }
 
-              // the pointer pushes cells away from itself
+              // the pointer pushes cells away along the drawn layout, so the
+              // parting stays a circle even while columns fall
               let offsetX = 0;
               let offsetY = 0;
               let glow = 0;
               let carve = 0;
               if (pointer.active) {
-                const dx = x - pointer.x;
-                const dy = y - pointer.y;
+                const dx = baseX - pointer.x;
+                const dy = baseY - pointer.y;
                 const distance2 = dx * dx + dy * dy;
                 if (distance2 < PUSH_RADIUS2) {
                   const falloff = 1 - distance2 / PUSH_RADIUS2;
@@ -404,8 +457,8 @@
                 const point = trail[trailIndex];
                 const age = (now - point.t) / 1000;
                 if (age > 0.6) continue;
-                const dx = x - point.x;
-                const dy = y - point.y;
+                const dx = baseX - point.x;
+                const dy = baseY - point.y;
                 const distance2 = dx * dx + dy * dy;
                 if (distance2 >= PUSH_RADIUS2) continue;
                 const falloff = 1 - distance2 / PUSH_RADIUS2;
@@ -417,14 +470,8 @@
                 carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1) * fade);
                 glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.32 * fade;
               }
-              const drawX = x + clamp(offsetX, -PUSH_MAX - 4, PUSH_MAX + 4);
-              // each column drifts downward at its own pace, like falling data rain
-              const columnPhase = (cell.column * 0.6180339887) % 1;
-              const span = this.rows * CELL;
-              const fallSpeed = (38 + columnPhase * 52) * (this.busy ? 1.6 : 1);
-              const fall = t * fallSpeed + columnPhase * span;
-              let drawY = (y + fall) % span;
-              drawY += clamp(offsetY, -PUSH_MAX - 4, PUSH_MAX + 4);
+              const drawX = baseX + clamp(offsetX, -PUSH_MAX - 4, PUSH_MAX + 4);
+              const drawY = baseY + clamp(offsetY, -PUSH_MAX - 4, PUSH_MAX + 4);
               alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
 
               if (alpha < 0.02) continue;
@@ -441,7 +488,7 @@
                   context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
                 }
               } else {
-                const evolving = Math.floor(t * (this.busy ? 2.6 : 0.9) + cell.phase);
+                const evolving = Math.floor(st * (busyRunning ? 2.6 : 0.9) + cell.phase);
                 const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
                 const glyphSize = cell.sizeGlyph;
                 const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
@@ -472,6 +519,20 @@
           squareLabel.textContent = field.ratio + '%';
           glyphLabel.textContent = (100 - field.ratio) + '%';
         }
+
+        function renderSpeed() {
+          speedInput.value = String(field.speed);
+          speedLabel.textContent = field.speed + '%';
+        }
+
+        speedInput.addEventListener('input', () => {
+          field.speed = Number(speedInput.value);
+          renderSpeed();
+        });
+
+        effortInput.addEventListener('change', () => {
+          field.effort = effortInput.value;
+        });
 
         ratioInput.addEventListener('input', () => {
           field.ratio = Number(ratioInput.value);
@@ -510,7 +571,19 @@
           field.busy = busyInput.checked;
         });
 
+        // dev helper: ?speed=150 and ?effort=high preset the flow-rate controls
+        const speedParam = params.get('speed');
+        if (speedParam !== null && Number.isFinite(Number(speedParam))) {
+          field.speed = clamp(Math.round(Number(speedParam)), 25, 200);
+        }
+        const effortParam = params.get('effort');
+        if (effortParam !== null && Object.prototype.hasOwnProperty.call(EFFORT_FACTOR, effortParam)) {
+          field.effort = effortParam;
+        }
+        effortInput.value = field.effort;
+
         renderRatio();
+        renderSpeed();
         field.start();
 
         if (window.matchMedia) {

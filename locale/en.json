@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Violet Grid",
-    "description": "Deep-violet digital theme mixing small squares with hex glyphs; adjust the ratio with a slider, default 50/50.",
+    "description": "Deep-violet digital theme mixing small squares with hex glyphs that stream downward and part around the pointer; sliders set the mix and flow speed.",
     "detail": "docs/DETAIL.md"
   }
 }

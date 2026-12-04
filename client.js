@@ -7,7 +7,9 @@
  *      brightness breathes and parts around the pointer;
  *   2. the DSH colour tokens, remapped to a deep, muted violet palette;
  *   3. a ratio slider (0 = all glyphs, 100 = all squares) on the bundle page;
- *   4. a busier variant of the field while any session is running.
+ *   4. a speed slider for the default flow rate;
+ *   5. a busier variant of the field while any session is running, accelerated
+ *      by the session's reasoning effort (off×2, low×3, high×4, max×5).
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-client-violet-grid',
@@ -18,7 +20,12 @@ window.__ModuleLoader__.load({
     const PACKAGE_ID = '@local/dsh-client-violet-grid';
     const STORAGE_KEY = 'dsh.violet-grid.v1';
     const DEFAULT_RATIO = 50;
+    const DEFAULT_SPEED = 100;
+    const MIN_SPEED = 25;
+    const MAX_SPEED = 200;
     const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+    // How much the field speeds up while the agent is thinking, per effort level.
+    const EFFORT_FACTOR = { off: 2, low: 3, medium: 3.5, high: 4, max: 5 };
 
     // Live "the agent is running" signal. BusyBridge publishes it from the
     // session status hook; every backdrop renderer consumes it each frame.
@@ -29,24 +36,55 @@ window.__ModuleLoader__.load({
       busy.running = running;
       for (const listener of busyListeners) listener(running);
     };
+    // Reasoning effort of the session that belongs to the attached conversation.
+    const reasoning = { effort: 'default' };
+    let modelDirectories = null;
+
+    function readReasoningEffort(sessionId) {
+      if (modelDirectories === null || typeof modelDirectories.directoryFor !== 'function') return 'default';
+      try {
+        const directory = modelDirectories.directoryFor(sessionId);
+        const current = directory.store.getSnapshot().current;
+        return current !== null && current !== undefined && typeof current.reasoningEffort === 'string'
+          ? current.reasoningEffort
+          : 'default';
+      } catch (error) {
+        return 'default';
+      }
+    }
+
+    function watchReasoningEffort(sessionId, onChange) {
+      if (modelDirectories === null || typeof modelDirectories.directoryFor !== 'function') return () => {};
+      try {
+        const directory = modelDirectories.directoryFor(sessionId);
+        const unsubscribe = directory.store.subscribe(() => onChange(readReasoningEffort(sessionId)));
+        return typeof unsubscribe === 'function' ? unsubscribe : () => {};
+      } catch (error) {
+        return () => {};
+      }
+    }
 
     const LOCALE = {
       zh: {
         'panel.title': '暗紫数码方格',
-        'panel.desc': '背景由小方格与十六进制字符拼成，会缓慢流动；鼠标移动会把附近的方格和字符向两边挤开。有任务运行时背景会切换成更亮的忙碌效果。拖动滑杆调整两者的比例。',
+        'panel.desc': '背景由小方格与十六进制字符拼成，会持续向下流动；鼠标移动会把附近的方格和字符向两边挤开。有任务运行时背景会变亮，并按思考强度加速。拖动滑杆调整比例与流动速度。',
         'panel.squares': '方格',
         'panel.chars': '字符',
         'panel.ratioAria': '方格与字符的比例',
-        'panel.hint': '改动即时生效，并保存在本机浏览器里。',
+        'panel.speed': '速度',
+        'panel.speedAria': '默认流动速度',
+        'panel.hint': '改动即时生效，并保存在本机浏览器里。忙碌时按思考强度再加速（off×2、low×3、high×4、max×5）。',
         'panel.reset': '恢复五五开',
       },
       en: {
         'panel.title': 'Violet Grid',
-        'panel.desc': 'The backdrop mixes small squares with hex glyphs, drifts slowly and parts around the pointer. While a task is running it switches to a busier variant. Drag the slider to set the mix.',
+        'panel.desc': 'The backdrop mixes small squares with hex glyphs that stream downward and parts around the pointer. While a task is running it brightens and speeds up with the reasoning effort. Drag the sliders to set the mix and the flow rate.',
         'panel.squares': 'Squares',
         'panel.chars': 'Glyphs',
         'panel.ratioAria': 'Squares to glyphs ratio',
-        'panel.hint': 'Changes apply immediately and are saved in this browser.',
+        'panel.speed': 'Speed',
+        'panel.speedAria': 'Default flow speed',
+        'panel.hint': 'Changes apply immediately and are saved in this browser. Busy sessions accelerate by reasoning effort (off×2, low×3, high×4, max×5).',
         'panel.reset': 'Reset to 50/50',
       },
     };
@@ -174,19 +212,23 @@ window.__ModuleLoader__.load({
 
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-    function readRatio() {
+    function readSettings() {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
         const parsed = raw === null ? null : JSON.parse(raw);
-        const value = parsed === null ? NaN : Number(parsed.ratio);
-        if (!Number.isFinite(value)) return DEFAULT_RATIO;
-        return clamp(Math.round(value), 0, 100);
+        const ratio = parsed === null ? NaN : Number(parsed.ratio);
+        const speed = parsed === null ? NaN : Number(parsed.speed);
+        return {
+          ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
+          speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
+        };
       } catch (error) {
-        return DEFAULT_RATIO;
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED };
       }
     }
 
-    const state = { ratio: readRatio() };
+    const initial = readSettings();
+    const state = { ratio: initial.ratio, speed: initial.speed };
     const listeners = new Set();
 
     function subscribe(listener) {
@@ -194,22 +236,38 @@ window.__ModuleLoader__.load({
       return () => listeners.delete(listener);
     }
 
-    function setRatio(next) {
-      const ratio = clamp(Math.round(Number(next)), 0, 100);
-      if (!Number.isFinite(ratio) || ratio === state.ratio) return;
-      state.ratio = ratio;
+    function persist() {
       try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ratio }));
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ratio: state.ratio, speed: state.speed }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
       }
+    }
+
+    function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio);
+          listener(state.ratio, state.speed);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
       }
+    }
+
+    function setRatio(next) {
+      const ratio = clamp(Math.round(Number(next)), 0, 100);
+      if (!Number.isFinite(ratio) || ratio === state.ratio) return;
+      state.ratio = ratio;
+      persist();
+      emit();
+    }
+
+    function setSpeed(next) {
+      const speed = clamp(Math.round(Number(next)), MIN_SPEED, MAX_SPEED);
+      if (!Number.isFinite(speed) || speed === state.speed) return;
+      state.speed = speed;
+      persist();
+      emit();
     }
 
     /* ------------------------------------------------------------------ */
@@ -417,6 +475,9 @@ window.__ModuleLoader__.load({
         context.setTransform(dpr, 0, 0, dpr, 0, 0);
         context.globalAlpha = 1;
         const t = (now - this.startedAt) / 1000;
+        const busyRunning = busy.running;
+        const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 3) : 1;
+        const st = t * (state.speed / 100) * effortFactor;
         const squareChance = this.ratio / 100;
 
         /* ground */
@@ -428,8 +489,8 @@ window.__ModuleLoader__.load({
         context.fillRect(0, 0, width, height);
 
         /* two drifting violet hazes */
-        const hx1 = width * (0.68 + 0.06 * Math.sin(t * 0.11));
-        const hy1 = height * (0.58 + 0.08 * Math.cos(t * 0.09));
+        const hx1 = width * (0.68 + 0.06 * Math.sin(st * 0.11));
+        const hy1 = height * (0.58 + 0.08 * Math.cos(st * 0.09));
         const haze1 = context.createRadialGradient(hx1, hy1, 0, hx1, hy1, Math.max(width, height) * 0.70);
         haze1.addColorStop(0, busy.running ? 'rgba(122, 80, 204, 0.19)' : 'rgba(108, 68, 188, 0.13)');
         haze1.addColorStop(0.55, 'rgba(58, 32, 104, 0.05)');
@@ -437,8 +498,8 @@ window.__ModuleLoader__.load({
         context.fillStyle = haze1;
         context.fillRect(0, 0, width, height);
 
-        const hx2 = width * (0.20 + 0.05 * Math.cos(t * 0.13 + 2.0));
-        const hy2 = height * (0.30 + 0.06 * Math.sin(t * 0.10 + 1.2));
+        const hx2 = width * (0.20 + 0.05 * Math.cos(st * 0.13 + 2.0));
+        const hy2 = height * (0.30 + 0.06 * Math.sin(st * 0.10 + 1.2));
         const haze2 = context.createRadialGradient(hx2, hy2, 0, hx2, hy2, Math.max(width, height) * 0.55);
         haze2.addColorStop(0, busy.running ? 'rgba(90, 54, 164, 0.12)' : 'rgba(78, 46, 146, 0.08)');
         haze2.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -458,43 +519,46 @@ window.__ModuleLoader__.load({
         const pointer = this.pointer;
         const trail = this.trail;
         const atlas = this.atlas;
+        const span = this.rows * CELL;
         for (let index = 0; index < cells.length; index += 1) {
           const cell = cells[index];
-          const x = cell.x;
-          const y = cell.y;
+          const baseX = cell.x;
+          const columnPhase = (cell.column * 0.6180339887) % 1;
+          const fall = st * (38 + columnPhase * 52) + columnPhase * span;
+          const baseY = (cell.y + fall) % span;
 
           // slow breathing field: a drifting cloud modulates every cell
-          const busyRunning = busy.running;
           const cloud = fbm2(
-            x * 0.0042 + t * (busyRunning ? 0.16 : 0.07),
-            y * 0.0045 - t * (busyRunning ? 0.12 : 0.05),
+            cell.x * 0.0042 + st * (busyRunning ? 0.16 : 0.07),
+            cell.y * 0.0045 - st * (busyRunning ? 0.12 : 0.05),
           );
-          const flowWave = 0.85 + 0.15 * Math.sin(x * 0.015 + y * 0.008 - t * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
-          const breath = 0.85 + 0.15 * Math.sin(t * (busyRunning ? 1.6 : 0.9) + cell.phase);
+          const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 3.2 : 1.6) + cell.phase * 0.5);
+          const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 0.9) + cell.phase);
           const sweepSpeed = busyRunning ? 420 : 170;
           const sweepWidth = busyRunning ? 70 : 110;
           const sweepAlpha = busyRunning ? 0.34 : 0.20;
-          const sweep = Math.exp(-Math.pow(((x + y) - ((t * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
+          const sweep = Math.exp(-Math.pow(((cell.x + cell.y) - ((st * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
           const sweep2 = busyRunning
-            ? Math.exp(-Math.pow(((x - y + width) - ((t * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
+            ? Math.exp(-Math.pow(((cell.x - cell.y + width) - ((st * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
             : 0;
-          const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(t * 3.4) : 1;
+          const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(st * 3.4) : 1;
           let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath * flowWave * (busyRunning ? 1.35 : 1)
             + (sweep + sweep2) * sweepAlpha * pulse;
           if (busyRunning) {
             const clearance = (width + height) * 0.42;
-            const ringRadius = Math.sqrt((x - width / 2) * (x - width / 2) + (y - height / 2) * (y - height / 2));
-            alpha += Math.exp(-Math.pow((ringRadius - ((t * 260) % clearance)) / 40, 2)) * 0.30 * pulse;
+            const ringRadius = Math.sqrt((cell.x - width / 2) * (cell.x - width / 2) + (cell.y - height / 2) * (cell.y - height / 2));
+            alpha += Math.exp(-Math.pow((ringRadius - ((st * 260) % clearance)) / 40, 2)) * 0.30 * pulse;
           }
 
-          // the pointer pushes cells away from itself (a "parting" field)
+          // the pointer pushes cells away from itself along the drawn layout,
+          // which keeps the parting an actual circle even while columns fall
           let offsetX = 0;
           let offsetY = 0;
           let glow = 0;
           let carve = 0;
           if (pointer.active) {
-            const dx = x - pointer.x;
-            const dy = y - pointer.y;
+            const dx = baseX - pointer.x;
+            const dy = baseY - pointer.y;
             const distance2 = dx * dx + dy * dy;
             if (distance2 < PUSH_RADIUS2) {
               const falloff = 1 - distance2 / PUSH_RADIUS2;
@@ -512,8 +576,8 @@ window.__ModuleLoader__.load({
             const point = trail[index2];
             const age = (now - point.t) / 1000;
             if (age > 0.6) continue;
-            const dx = x - point.x;
-            const dy = y - point.y;
+            const dx = baseX - point.x;
+            const dy = baseY - point.y;
             const distance2 = dx * dx + dy * dy;
             if (distance2 >= PUSH_RADIUS2) continue;
             const falloff = 1 - distance2 / PUSH_RADIUS2;
@@ -525,14 +589,8 @@ window.__ModuleLoader__.load({
             carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1) * fade);
             glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.32 * fade;
           }
-          const drawX = x + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetX));
-          // each column drifts downward at its own pace, like falling data rain
-          const columnPhase = (cell.column * 0.6180339887) % 1;
-          const span = this.rows * CELL;
-          const fallSpeed = (38 + columnPhase * 52) * (busy.running ? 1.6 : 1);
-          const fall = t * fallSpeed + columnPhase * span;
-          let drawY = (y + fall) % span;
-          drawY += Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetY));
+          const drawX = baseX + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetX));
+          const drawY = baseY + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetY));
           alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
 
           if (alpha < 0.02) continue;
@@ -549,7 +607,7 @@ window.__ModuleLoader__.load({
               context.fillRect(drawX - size / 2, drawY - size / 2, size, size);
             }
           } else {
-            const evolving = Math.floor(t * (busy.running ? 2.6 : 0.9) + cell.phase);
+            const evolving = Math.floor(st * (busyRunning ? 2.6 : 0.9) + cell.phase);
             const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
             const glyphSize = cell.sizeGlyph;
             const sprite = cell.hot ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
@@ -667,9 +725,16 @@ window.__ModuleLoader__.load({
         return status !== undefined && status.running === true;
       });
       React.useEffect(() => {
+        reasoning.effort = readReasoningEffort(props.sessionId);
+        const stop = watchReasoningEffort(props.sessionId, (effort) => {
+          reasoning.effort = effort;
+        });
         setBusy(running);
-        return () => setBusy(false);
-      }, [running]);
+        return () => {
+          stop();
+          setBusy(false);
+        };
+      }, [running, props.sessionId]);
       return null;
     }
 
@@ -682,7 +747,11 @@ window.__ModuleLoader__.load({
         return LOCALE.zh[key] || key;
       };
       const [ratio, setLocalRatio] = React.useState(state.ratio);
-      React.useEffect(() => subscribe((next) => setLocalRatio(next)), []);
+      const [speed, setLocalSpeed] = React.useState(state.speed);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed) => {
+        setLocalRatio(nextRatio);
+        setLocalSpeed(nextSpeed);
+      }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
       return h('section', { className: 'vg-panel' }, [
@@ -709,6 +778,20 @@ window.__ModuleLoader__.load({
             onChange: (event) => setRatio(event.target.value),
           }),
           h('span', { className: 'vg-panel__tag', key: 'right' }, translate('panel.chars') + ' ' + glyphs + '%'),
+        ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--speed', key: 'speed-row' }, [
+          h('span', { className: 'vg-panel__tag', key: 'speed-left' }, translate('panel.speed') + ' ' + speed + '%'),
+          h('input', {
+            key: 'speed-range',
+            className: 'vg-panel__range',
+            type: 'range',
+            min: MIN_SPEED,
+            max: MAX_SPEED,
+            step: 5,
+            value: speed,
+            'aria-label': translate('panel.speedAria'),
+            onChange: (event) => setSpeed(event.target.value),
+          }),
         ]),
         h('div', { className: 'vg-panel__meta', key: 'meta' }, [
           h('span', { className: 'vg-panel__hint', key: 'hint' }, translate('panel.hint')),
@@ -740,6 +823,15 @@ window.__ModuleLoader__.load({
       const backdrop = new Backdrop();
       if (typeof ctx.effect === 'function') {
         ctx.effect(() => () => backdrop.dispose(), 'violet-grid: backdrop');
+      }
+
+      if (typeof ctx.get === 'function') {
+        try {
+          const directories = ctx.get('modelDirectories');
+          modelDirectories = directories === undefined ? null : directories;
+        } catch (error) {
+          modelDirectories = null;
+        }
       }
 
       const translate = ctx.locale && typeof ctx.locale.bind === 'function'
