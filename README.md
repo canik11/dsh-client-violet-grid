@@ -32,7 +32,7 @@ dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 | `docs/DETAIL.md` | 插件详情页用的一行图片文档 |
 | `docs/preview.svg` | 详情页展示图（640×300，内嵌桌宠贴图） |
 | `preview/index.html` | 独立预览页（不依赖 DSH） |
-| `screenshots.json` | 市场详情页截图声明 |
+| `scripts/` | 上架前自检脚本，见 [`scripts/README.md`](scripts/README.md) |
 
 ## 本地预览
 
