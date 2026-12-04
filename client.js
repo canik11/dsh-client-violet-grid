@@ -1105,24 +1105,10 @@ window.__ModuleLoader__.load({
         setHidden(!showWhale);
       }), []);
 
-      // The orca leap every four seconds, unless the pet is hidden or being dragged.
-      React.useEffect(() => {
-        let stopped = false;
-        let timer = 0;
-        const tick = () => {
-          if (stopped) return;
-          if (!hidden && dragRef.current === null) {
-            setJumping(true);
-            window.setTimeout(() => { if (!stopped) setJumping(false); }, 960);
-          }
-          timer = window.setTimeout(tick, 4000);
-        };
-        timer = window.setTimeout(tick, 2400 + Math.random() * 900);
-        return () => {
-          stopped = true;
-          window.clearTimeout(timer);
-        };
-      }, [hidden]);
+      // The leap is the shell.overlay WhaleLeap, which plays the official
+      // 137-frame atlas every four seconds; the pet itself only keeps its idle
+      // bob, so the overlay owns the animation and hiding stays cheap.
+      React.useEffect(() => undefined, []);
 
       React.useEffect(() => {
         const floating = floatRef.current;
