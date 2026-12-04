@@ -46,12 +46,14 @@
       }
 
       .whale-dock {
-        position: fixed;
-        inset: 0;
+        position: absolute;
+        left: 50%;
+        bottom: 352px;
+        transform: translateX(-50%);
+        height: 56px;
         display: flex;
         justify-content: center;
         align-items: flex-end;
-        padding-bottom: 352px;
         pointer-events: none;
         z-index: 40;
       }
@@ -61,14 +63,8 @@
         will-change: transform;
       }
 
-      .whale-bob.is-placed {
-        position: fixed;
-        animation: none;
-        will-change: auto;
-      }
-
       .whale-dock canvas {
-        width: 66px;
+        width: 96px;
         height: auto;
         image-rendering: pixelated;
         pointer-events: auto;
@@ -938,16 +934,26 @@
             id: event.pointerId,
             offsetX: event.clientX - rect.left,
             offsetY: event.clientY - rect.top,
+            startX: event.clientX,
+            startY: event.clientY,
+            started: false,
           };
           if (typeof whaleCanvas.setPointerCapture === 'function') whaleCanvas.setPointerCapture(event.pointerId);
         });
         whaleCanvas.addEventListener('pointermove', (event) => {
           if (!whaleDrag || whaleDrag.id !== event.pointerId) return;
-          const left = Math.max(8, Math.min(window.innerWidth - 74, event.clientX - whaleDrag.offsetX));
-          const top = Math.max(8, Math.min(window.innerHeight - 60, event.clientY - whaleDrag.offsetY));
-          whaleBob.classList.add('is-placed');
-          whaleBob.style.left = left + 'px';
-          whaleBob.style.top = top + 'px';
+          if (!whaleDrag.started) {
+            if (Math.abs(event.clientX - whaleDrag.startX) < 3 && Math.abs(event.clientY - whaleDrag.startY) < 3) return;
+            whaleDrag.started = true;
+            document.body.appendChild(whaleCanvas);
+            whaleCanvas.style.position = 'fixed';
+            whaleCanvas.style.margin = '0';
+            whaleCanvas.style.zIndex = '60';
+          }
+          const left = Math.max(8, Math.min(window.innerWidth - 104, event.clientX - whaleDrag.offsetX));
+          const top = Math.max(8, Math.min(window.innerHeight - 80, event.clientY - whaleDrag.offsetY));
+          whaleCanvas.style.left = left + 'px';
+          whaleCanvas.style.top = top + 'px';
         });
         const stopWhaleDrag = (event) => {
           if (!whaleDrag) return;

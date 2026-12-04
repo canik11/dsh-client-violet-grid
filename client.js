@@ -222,10 +222,9 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
-      '.vg-whale { position: fixed; inset: 0; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 46px; pointer-events: none; z-index: 40; overflow: hidden; }',
+      '.vg-whale { display: flex; justify-content: center; align-items: flex-end; height: 56px; pointer-events: none; }',
       '.vg-whale__bob { animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
-      '.vg-whale__bob--placed { position: fixed; animation: none; will-change: auto; }',
-      '.vg-whale__canvas { width: 66px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
+      '.vg-whale__canvas { width: 96px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
       '.vg-whale__canvas:active { cursor: grabbing; }',
       '@keyframes vg-whale-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }',
     ].join('\n');
@@ -980,17 +979,12 @@ window.__ModuleLoader__.load({
 
     // User-supplied pixel whale. Two frames: working at a laptop, or napping.
     const WINDOW_MARGIN = 8;
-    const WHALE_SPRITE = {
-      work: 'whale-work.png',
-      sleep: 'whale-sleep.png',
+    const WHALE_DATA = {
+      work: 'data:image/png;base64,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',
+      sleep: 'data:image/png;base64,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',
     };
-    const WHALE_ASSET_PREFIX = '/plugins/' + PACKAGE_ID + '/assets';
     const whaleImages = new Map();
     const whaleWaiters = new Map();
-
-    function whaleAssetPath(mode) {
-      return WHALE_ASSET_PREFIX + '/' + WHALE_SPRITE[mode];
-    }
 
     function loadWhaleImage(mode) {
       if (whaleImages.has(mode)) return Promise.resolve(whaleImages.get(mode));
@@ -1009,7 +1003,7 @@ window.__ModuleLoader__.load({
         };
       });
       whaleWaiters.set(mode, pending);
-      image.src = whaleAssetPath(mode);
+      image.src = WHALE_DATA[mode];
       return pending;
     }
 
@@ -1030,7 +1024,6 @@ window.__ModuleLoader__.load({
       const canvasRef = React.useRef(null);
       const dragRef = React.useRef(null);
       const [motion, setMotion] = React.useState({ x: 0, y: 0, flip: false });
-      const [placement, setPlacement] = React.useState(null);
       const [working, setWorking] = React.useState(busy.running);
 
       React.useEffect(() => {
@@ -1072,6 +1065,16 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
+      const floatRef = React.useRef(null);
+
+      React.useEffect(() => () => {
+        const floating = floatRef.current;
+        if (floating !== null && floating.parentNode !== null) {
+          floating.parentNode.removeChild(floating);
+        }
+        floatRef.current = null;
+      }, []);
+
       const onPointerDown = React.useCallback((event) => {
         if (event.button !== 0) return;
         const rect = event.currentTarget.getBoundingClientRect();
@@ -1079,6 +1082,9 @@ window.__ModuleLoader__.load({
           id: event.pointerId,
           offsetX: event.clientX - rect.left,
           offsetY: event.clientY - rect.top,
+          startX: event.clientX,
+          startY: event.clientY,
+          started: false,
         };
         if (typeof event.currentTarget.setPointerCapture === 'function') {
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -1088,11 +1094,22 @@ window.__ModuleLoader__.load({
       const onPointerMove = React.useCallback((event) => {
         const drag = dragRef.current;
         if (drag === null || drag.id !== event.pointerId) return;
-        const width = 66;
-        const height = 52;
+        const canvas = event.currentTarget;
+        if (!drag.started) {
+          if (Math.abs(event.clientX - drag.startX) < 3 && Math.abs(event.clientY - drag.startY) < 3) return;
+          drag.started = true;
+          document.body.appendChild(canvas);
+          canvas.style.position = 'fixed';
+          canvas.style.margin = '0';
+          canvas.style.zIndex = '60';
+          floatRef.current = canvas;
+        }
+        const width = 96;
+        const height = 72;
         const left = Math.max(WINDOW_MARGIN, Math.min(window.innerWidth - width - WINDOW_MARGIN, event.clientX - drag.offsetX));
         const top = Math.max(WINDOW_MARGIN, Math.min(window.innerHeight - height - WINDOW_MARGIN, event.clientY - drag.offsetY));
-        setPlacement({ left, top });
+        canvas.style.left = left + 'px';
+        canvas.style.top = top + 'px';
       }, []);
 
       const onPointerUp = React.useCallback((event) => {
@@ -1108,15 +1125,8 @@ window.__ModuleLoader__.load({
         }
       }, []);
 
-      const bobStyle = placement === null
-        ? undefined
-        : { left: placement.left + 'px', top: placement.top + 'px' };
-
       return h('div', { className: 'vg-whale', 'aria-hidden': true },
-        h('div', {
-          className: 'vg-whale__bob' + (placement === null ? '' : ' vg-whale__bob--placed'),
-          style: bobStyle,
-        },
+        h('div', { className: 'vg-whale__bob' },
           h('canvas', {
             ref: canvasRef,
             className: 'vg-whale__canvas',
