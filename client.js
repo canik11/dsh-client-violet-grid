@@ -76,6 +76,7 @@ window.__ModuleLoader__.load({
         'panel.color': '背景色',
         'panel.colorAria': '选择背景颜色',
         'panel.transparent': '透明',
+        'panel.nav': '暗紫数码方格',
         'panel.whale': '显示鲸鱼桌宠',
         'panel.whaleAria': '在输入框上方显示鲸鱼桌宠',
         'panel.hint': '改动即时生效，并保存在本机浏览器里。忙碌时按思考强度再加速（off×2、low×3、high×4、max×5）。',
@@ -92,6 +93,7 @@ window.__ModuleLoader__.load({
         'panel.color': 'Backdrop',
         'panel.colorAria': 'Pick the background color',
         'panel.transparent': 'Transparent',
+        'panel.nav': 'Violet Grid',
         'panel.whale': 'Show whale desk pet',
         'panel.whaleAria': 'Show the whale above the composer',
         'panel.hint': 'Changes apply immediately and are saved in this browser. Busy sessions accelerate by reasoning effort (off×2, low×3, high×4, max×5).',
@@ -231,6 +233,8 @@ window.__ModuleLoader__.load({
       '.vg-whale__canvas { width: 96px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
       '.vg-whale__canvas.is-dragging { position: fixed; z-index: 60; margin: 0; transition: none; transform: none !important; }',
       '.vg-whale__canvas:active { cursor: grabbing; }',
+      '.vg-page { display: flex; justify-content: center; height: 100%; padding: 48px 24px 72px; overflow-y: auto; }',
+      '.vg-page__inner { width: min(760px, 100%); }',
       '.vg-panel__row--toggle { gap: 10px; }',
       '.vg-panel__toggle { width: 16px; height: 16px; accent-color: #7f55e8; cursor: pointer; }',
       '@keyframes vg-whale-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }',
@@ -1277,6 +1281,28 @@ window.__ModuleLoader__.load({
       ]);
     }
 
+    function VioletPanelIcon(props) {
+      const size = Number(props.size) > 0 ? Number(props.size) : 18;
+      return h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 16 16',
+        'shape-rendering': 'crispEdges',
+        'aria-hidden': true,
+        focusable: 'false',
+      }, [
+        h('g', { key: 'g', fill: 'currentColor' }, [
+          h('rect', { key: 'spout1', x: 6, y: 1, width: 1, height: 3 }),
+          h('rect', { key: 'spout2', x: 9, y: 1, width: 1, height: 3 }),
+          h('rect', { key: 'spout3', x: 7, y: 2, width: 2, height: 2 }),
+          h('rect', { key: 'body', x: 3, y: 5, width: 10, height: 7 }),
+          h('rect', { key: 'tail', x: 1, y: 8, width: 2, height: 3 }),
+          h('rect', { key: 'tail2', x: 12, y: 7, width: 2, height: 3 }),
+          h('rect', { key: 'eye', x: 9, y: 6, width: 1, height: 1, fill: 'var(--dsw-alias-bg-base, #0b0614)' }),
+        ]),
+      ]);
+    }
+
     function apply(ctx) {
       const style = document.createElement('style');
       style.dataset.plugin = PACKAGE_ID;
@@ -1346,6 +1372,24 @@ window.__ModuleLoader__.load({
         id: 'violet-grid-whale',
         order: 30,
       }, WhalePet));
+
+      // Sidebar entry + its own main panel, so the theme has a home next to the
+      // Plugins and Market entries instead of living only in the bundle page.
+      const VioletPage = () => h('div', { className: 'vg-page' },
+        h('div', { className: 'vg-page__inner' }, h(SettingsPanel, { t: translate })),
+      );
+
+      ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+        name: 'sidebar.panellist',
+        id: 'violet-grid',
+        order: 4,
+        label: translate === undefined ? 'Violet Grid' : translate('panel.nav'),
+      }, VioletPanelIcon));
+
+      ctx.slots.inject('main', () => ctx.slots.register({
+        name: 'main',
+        key: 'violet-grid',
+      }, VioletPage));
     }
 
     return {
