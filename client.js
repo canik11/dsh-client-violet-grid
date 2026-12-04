@@ -219,8 +219,8 @@ window.__ModuleLoader__.load({
     const GLYPHS = '0123456789ABCDEFHJKLMNPRSTUVWXYZ<>/\\|+=*#';
     const CELL = 24;
     const TAU = Math.PI * 2;
-    const SPRITE = 24;
-    const SPRITE_FONT = '600 14px "Cascadia Code", "Consolas", "SFMono-Regular", monospace';
+    const SPRITE = 32;
+    const SPRITE_FONT = '600 20px "Cascadia Code", "Consolas", "SFMono-Regular", monospace';
     const SQ_INK = 'rgb(148, 110, 216)';
     const SQ_HOT = 'rgb(214, 190, 255)';
     // 30 fps is enough for a slow field and keeps the main thread quiet.
@@ -360,13 +360,14 @@ window.__ModuleLoader__.load({
             cells.push({
               x: column * CELL + CELL / 2,
               y: row * CELL + CELL / 2,
+              column,
               squareNoise: hash2(column, row, 11),
               hollow: hash2(column, row, 83) < 0.30,
-              sizeSquare: 3 + hash2(column, row, 23) * 4.6,
+              sizeSquare: 4 + hash2(column, row, 23) * 4.4,
               alphaSeed: 0.10 + hash2(column, row, 31) * 0.44,
               hot: hash2(column, row, 43) > 0.92,
               glyph: Math.floor(hash2(column, row, 57) * GLYPHS.length),
-              sizeGlyph: 9 + hash2(column, row, 61) * 3.4,
+              sizeGlyph: 19 + hash2(column, row, 61) * 4.2,
               phase: hash2(column, row, 67) * TAU,
               speed: 0.45 + hash2(column, row, 71) * 0.55,
             });
@@ -525,7 +526,13 @@ window.__ModuleLoader__.load({
             glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.32 * fade;
           }
           const drawX = x + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetX));
-          const drawY = y + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetY));
+          // each column drifts downward at its own pace, like falling data rain
+          const columnPhase = (cell.column * 0.6180339887) % 1;
+          const span = this.rows * CELL;
+          const fallSpeed = (38 + columnPhase * 52) * (busy.running ? 1.6 : 1);
+          const fall = t * fallSpeed + columnPhase * span;
+          let drawY = (y + fall) % span;
+          drawY += Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetY));
           alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
 
           if (alpha < 0.02) continue;

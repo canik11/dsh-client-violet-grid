@@ -200,7 +200,7 @@
         }
 
         function buildAtlas() {
-          const size = 24;
+          const size = 32;
           const base = [];
           const hot = [];
           for (let index = 0; index < GLYPHS.length; index += 1) {
@@ -210,7 +210,7 @@
               sprite.height = size;
               const ctx = sprite.getContext('2d');
               ctx.fillStyle = color;
-              ctx.font = '600 14px "Consolas", "Cascadia Mono", ui-monospace, monospace';
+              ctx.font = '600 20px "Consolas", "Cascadia Mono", ui-monospace, monospace';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
               ctx.fillText(GLYPHS[Math.floor(hash2(index, 7, 11) * GLYPHS.length)], size / 2, size / 2 + 1);
@@ -317,8 +317,8 @@
                   hot: hash2(column, row, 5) > 0.9,
                   glyph: Math.floor(hash2(column, row, 7) * GLYPHS.length),
                   alphaSeed: 0.10 + hash2(column, row, 9) * 0.44,
-                  sizeSquare: 3 + hash2(column, row, 23) * 4.6,
-                  sizeGlyph: 9 + hash2(column, row, 29) * 3.4,
+                  sizeSquare: 4 + hash2(column, row, 23) * 4.4,
+                  sizeGlyph: 19 + hash2(column, row, 29) * 4.2,
                   phase: hash2(column, row, 37) * Math.PI * 2,
                 });
               }
@@ -418,7 +418,13 @@
                 glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.32 * fade;
               }
               const drawX = x + clamp(offsetX, -PUSH_MAX - 4, PUSH_MAX + 4);
-              const drawY = y + clamp(offsetY, -PUSH_MAX - 4, PUSH_MAX + 4);
+              // each column drifts downward at its own pace, like falling data rain
+              const columnPhase = (cell.column * 0.6180339887) % 1;
+              const span = this.rows * CELL;
+              const fallSpeed = (38 + columnPhase * 52) * (this.busy ? 1.6 : 1);
+              const fall = t * fallSpeed + columnPhase * span;
+              let drawY = (y + fall) % span;
+              drawY += clamp(offsetY, -PUSH_MAX - 4, PUSH_MAX + 4);
               alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
 
               if (alpha < 0.02) continue;
