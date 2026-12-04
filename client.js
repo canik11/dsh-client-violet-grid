@@ -228,7 +228,7 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
-      '.vg-whale { display: flex; justify-content: flex-end; align-items: flex-end; height: 56px; padding-right: 34px; pointer-events: none; }',
+      '.vg-whale { display: flex; justify-content: flex-end; align-items: flex-end; height: 56px; padding-right: 12px; pointer-events: none; }',
       '.vg-whale__bob { position: relative; animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
       '.vg-whale__motion { display: inline-block; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); }',
       '.vg-whale__jump { display: inline-block; transform-origin: 50% 88%; }',
@@ -1308,11 +1308,11 @@ window.__ModuleLoader__.load({
               out[target] = Math.round(LEAP_COLOR.r * shade);
               out[target + 1] = Math.round(LEAP_COLOR.g * shade);
               out[target + 2] = Math.round(LEAP_COLOR.b * shade);
-              out[target + 3] = Math.round(alpha * fade * 0.58 * 255);
+              out[target + 3] = Math.round(alpha * fade * 0.36 * 255);
             }
           }
           tmpContext.putImageData(frameImage, 0, 0);
-          const sceneWidth = Math.min(Math.max(width * 0.86, 640), height * 1.5, 1100);
+          const sceneWidth = Math.min(Math.max(width * 0.5, 420), height * 0.9, 760);
           const sceneHeight = sceneWidth * LEAP_ATLAS.height / LEAP_ATLAS.width;
           const left = (width - sceneWidth) / 2;
           const top = height * 0.46 - sceneHeight / 2;
