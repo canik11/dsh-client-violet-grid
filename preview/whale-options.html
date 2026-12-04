@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>小鲸鱼桌宠 · 形状方案</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: radial-gradient(circle at 50% 20%, #1b0f2c, #0b0614 70%);
+        color: #efe9ff;
+      }
+
+      body {
+        padding: 26px 22px 34px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 21px;
+      }
+
+      .sub {
+        margin: 0 0 24px;
+        font-size: 13px;
+        color: #b9aed6;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        max-width: 1240px;
+      }
+
+      .card {
+        border: 1px solid rgba(143, 112, 230, 0.32);
+        border-radius: 16px;
+        background: rgba(18, 12, 30, 0.78);
+        padding: 14px 12px 12px;
+        text-align: center;
+      }
+
+      .card h2 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #d9cdff;
+      }
+
+      .card canvas {
+        image-rendering: pixelated;
+        filter: drop-shadow(0 0 12px rgba(77, 125, 255, 0.35));
+      }
+
+      .big {
+        width: 160px;
+        height: 90px;
+      }
+
+      .actual {
+        margin-top: 10px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 10px;
+        color: #9f93bd;
+        font-size: 11px;
+      }
+
+      .actual canvas {
+        width: 67px;
+        height: 37.7px;
+      }
+
+      .note {
+        margin-top: 6px;
+        font-size: 11px;
+        color: #8a7fa8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>小鲸鱼桌宠 · 形状方案</h1>
+    <p class="sub">
+      低分辨率绘制后做像素化放大，小图是 70% 实际大小（67px 宽）。回复字母即可，比如「选 B」。
+    </p>
+    <div class="grid" id="grid"></div>
+
+    <script>
+      const INK = "#4d7dff";
+      const BELLY = "#7ea4ff";
+      const EYE = "#ffffff";
+      const PUPIL = "#101a3a";
+      const WIDTH = 32;
+      const HEIGHT = 18;
+
+      function drawWhale(canvas, option) {
+        const context = canvas.getContext("2d");
+        context.clearRect(0, 0, WIDTH, HEIGHT);
+
+        // body
+        context.fillStyle = INK;
+        context.beginPath();
+        context.ellipse(option.cx, option.cy, option.rx, option.ry, 0, 0, Math.PI * 2);
+        context.fill();
+
+        // belly
+        context.fillStyle = BELLY;
+        context.beginPath();
+        context.ellipse(
+          option.cx + 0.6,
+          option.cy + option.ry * 0.55,
+          option.rx * 0.78,
+          option.ry * 0.42,
+          0,
+          0,
+          Math.PI,
+        );
+        context.fill();
+
+        // pixel tail fins, drawn after the body so they stay visible
+        const bodyLeft = Math.round(option.cx - option.rx) - 1;
+        const bodyY = Math.round(option.cy);
+        context.fillStyle = INK;
+        for (let y = -3; y <= 3; y += 1) {
+          if (y === 0) continue;
+          const spread = Math.max(1, 4 - Math.abs(y));
+          for (let x = 0; x < spread; x += 1) {
+            context.fillRect(bodyLeft - x, bodyY + y, 1, 1);
+          }
+        }
+
+        // eye
+        const eyeX = option.cx + option.rx * 0.5;
+        const eyeY = option.cy - option.ry * 0.38;
+        context.fillStyle = EYE;
+        context.beginPath();
+        context.arc(eyeX, eyeY, option.ry * 0.34, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = PUPIL;
+        context.beginPath();
+        context.arc(eyeX + option.ry * 0.08, eyeY, option.ry * 0.17, 0, Math.PI * 2);
+        context.fill();
+
+        // mouth
+        context.strokeStyle = PUPIL;
+        context.lineWidth = 1.1;
+        context.beginPath();
+        context.arc(option.cx + option.rx * 0.5, option.cy + option.ry * 0.1, option.rx * 0.34, 0.25, Math.PI * 0.75);
+        context.stroke();
+
+        // bubbles
+        if (option.spout) {
+          const bubbleX = Math.round(option.cx - 2);
+          const bubbleTop = Math.round(option.cy - option.ry) - 1;
+          context.fillStyle = BELLY;
+          context.fillRect(bubbleX, bubbleTop - 1, 1, 1);
+          context.fillRect(bubbleX + 1, bubbleTop - 1, 1, 1);
+          context.fillRect(bubbleX + 1, bubbleTop, 1, 1);
+          context.fillRect(bubbleX + 3, bubbleTop - 3, 1, 1);
+          context.fillRect(bubbleX + 3, bubbleTop - 2, 1, 1);
+        }
+      }
+
+      const OPTIONS = [
+        {
+          id: "A",
+          name: "经典蓝鲸",
+          cx: 19,
+          cy: 9.5,
+          rx: 9.6,
+          ry: 6.2,
+          tail: 6.5,
+          spout: 0,
+        },
+        {
+          id: "B",
+          name: "吐泡泡鲸",
+          cx: 19,
+          cy: 10.5,
+          rx: 9,
+          ry: 5.6,
+          tail: 5.5,
+          spout: 2,
+        },
+        {
+          id: "C",
+          name: "大扇尾鲸",
+          cx: 19.5,
+          cy: 9.5,
+          rx: 8.8,
+          ry: 6,
+          tail: 8.5,
+          spout: 0,
+        },
+        {
+          id: "D",
+          name: "圆滚滚小鲸",
+          cx: 19,
+          cy: 9.5,
+          rx: 8.2,
+          ry: 6.6,
+          tail: 4.6,
+          spout: 0,
+        },
+      ];
+
+      const grid = document.getElementById("grid");
+      for (const option of OPTIONS) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <h2>${option.id}. ${option.name}</h2>
+          <canvas class="big" width="32" height="18"></canvas>
+          <div class="actual">
+            <canvas class="small" width="32" height="18"></canvas>
+            <span>实际大小</span>
+          </div>
+          <div class="note">低分辨率 32 × 18，放大后呈像素感</div>
+        `;
+        grid.appendChild(card);
+        drawWhale(card.querySelector(".big"), option);
+        drawWhale(card.querySelector(".small"), option);
+      }
+    </script>
+  </body>
+</html>
