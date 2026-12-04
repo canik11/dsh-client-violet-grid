@@ -222,9 +222,11 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
-      '.vg-whale { display: flex; justify-content: center; height: 56px; align-items: flex-end; pointer-events: none; overflow: hidden; }',
-      '.vg-whale__bob { animation: vg-whale-bob 2.6s ease-in-out infinite; }',
-      '.vg-whale__canvas { width: 96px; height: 52.8px; image-rendering: pixelated; transform-origin: 50% 100%; transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 10px rgba(77, 125, 255, 0.35)); }',
+      '.vg-whale { display: flex; justify-content: center; height: 44px; align-items: flex-end; pointer-events: none; overflow: hidden; }',
+      '.vg-whale__bob { animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
+      '.vg-whale__drag { will-change: transform; }',
+      '.vg-whale__canvas { width: 64px; height: 36px; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
+      '.vg-whale__canvas:active { cursor: grabbing; }',
       '@keyframes vg-whale-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }',
     ].join('\n');
 
@@ -534,20 +536,16 @@ window.__ModuleLoader__.load({
         this.ratio = state.ratio;
         this.pointer = { x: -9999, y: -9999, active: false };
         this.trail = [];
-        this.meteors = [];
-        for (let index = 0; index < 24; index += 1) {
-          const tip = hash2(index, 3, 71) > 0.5 ? 1 : -1;
-          const tilt = (hash2(index, 5, 73) - 0.5) * 0.6;
-          this.meteors.push({
-            x0: hash2(index, 7, 79),
-            y0: hash2(index, 9, 83),
-            dirX: Math.cos(tilt) * tip,
-            dirY: 0.5 + hash2(index, 11, 89) * 0.3,
-            speed: 70 + hash2(index, 13, 97) * 130,
-            len: 40 + hash2(index, 17, 101) * 90,
-            width: 1 + hash2(index, 19, 103) * 1.3,
-            alpha: 0.26 + hash2(index, 23, 107) * 0.40,
-            phase: hash2(index, 29, 109) * Math.PI * 2,
+        this.particles = [];
+        for (let index = 0; index < 44; index += 1) {
+          this.particles.push({
+            x: hash2(index, 3, 71),
+            y: hash2(index, 9, 13),
+            drift: (hash2(index, 11, 29) - 0.5) * 0.08,
+            speed: 0.5 + hash2(index, 13, 31) * 0.9,
+            size: 0.7 + hash2(index, 17, 37) * 1.8,
+            phase: hash2(index, 19, 41) * Math.PI * 2,
+            shoot: hash2(index, 23, 43) > 0.74,
           });
         }
         this.startedAt = performance.now();
@@ -708,32 +706,36 @@ window.__ModuleLoader__.load({
         context.fillStyle = shade;
         context.fillRect(0, 0, width, height);
 
-        // meteors drifting diagonally across the field
-        const spanX = width + 260;
-        const spanY = height + 260;
-        for (let index = 0; index < this.meteors.length; index += 1) {
-          const meteor = this.meteors[index];
-          const runSpeed = meteor.speed * (busyRunning ? 1.9 : 1);
-          const headX = ((meteor.x0 * spanX + meteor.dirX * st * runSpeed) % spanX + spanX) % spanX - 130;
-          const headY = ((meteor.y0 * spanY + meteor.dirY * st * runSpeed) % spanY + spanY) % spanY - 130;
-          const tailX = headX - meteor.dirX * meteor.len;
-          const tailY = headY - meteor.dirY * meteor.len;
-          const flicker = 0.72 + 0.28 * Math.sin(st * (busyRunning ? 5.2 : 2.2) + meteor.phase);
-          const trail = context.createLinearGradient(headX, headY, tailX, tailY);
-          trail.addColorStop(0, palette.hot);
-          trail.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          context.strokeStyle = trail;
-          context.lineWidth = meteor.width;
-          context.globalAlpha = meteor.alpha * flicker;
-          context.beginPath();
-          context.moveTo(headX, headY);
-          context.lineTo(tailX, tailY);
-          context.stroke();
-          context.fillStyle = '#ffffff';
-          context.globalAlpha = Math.min(1, meteor.alpha * flicker * 1.7);
-          context.beginPath();
-          context.arc(headX, headY, meteor.width * 0.9, 0, Math.PI * 2);
-          context.fill();
+        // drifting motes, and sparks that streak across while a session runs
+        const motes = this.particles;
+        for (let index = 0; index < motes.length; index += 1) {
+          const mote = motes[index];
+          const px = ((mote.x + st * mote.drift * 0.10) % 1 + 1) % 1;
+          const py = ((mote.y + st * mote.speed * 0.06) % 1 + 1) % 1;
+          const x = px * width;
+          const y = py * height;
+          const twinkle = 0.5 + 0.5 * Math.sin(st * (busyRunning ? 3.6 : 1.8) + mote.phase);
+          if (mote.shoot && busyRunning) {
+            const angle = st * 0.05 + mote.phase;
+            const dx = Math.cos(angle) * 46;
+            const dy = Math.sin(angle) * 22;
+            const spark = context.createLinearGradient(x, y, x - dx, y - dy);
+            spark.addColorStop(0, palette.hot);
+            spark.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            context.strokeStyle = spark;
+            context.lineWidth = mote.size;
+            context.globalAlpha = 0.20 + twinkle * 0.30;
+            context.beginPath();
+            context.moveTo(x, y);
+            context.lineTo(x - dx, y - dy);
+            context.stroke();
+          } else {
+            context.fillStyle = palette.hot;
+            context.globalAlpha = 0.10 + twinkle * 0.30;
+            context.beginPath();
+            context.arc(x, y, mote.size, 0, Math.PI * 2);
+            context.fill();
+          }
         }
         context.globalAlpha = 1;
 
@@ -976,46 +978,186 @@ window.__ModuleLoader__.load({
       return null;
     }
 
-    // Pixel whale that idles above the composer and occasionally hops or runs.
-    const WHALE_ROWS = [
-      '...........####.....',
-      '.........########...',
-      '........##########..',
-      '.......############.',
-      '......##############',
-      '..##..##############',
-      '.####.############o#',
-      '.#####.#############',
-      '..####..############',
-      '.........####..#####',
-      '..........##....###.',
-    ];
-    const WHALE_INK = '#4d7dff';
-    const WHALE_SHADE = '#2f54c9';
+    // Two-frame pixel whale that idles above the composer.
+    // 'work' sits at a laptop, 'sleep' naps with a little zz.
+    const WHALE_EDGE = '#1c3a92';
+    const WHALE_BODY = '#4d7dff';
+    const WHALE_HILITE = '#7ea4ff';
+    const WHALE_BELLY = '#eef4ff';
+    const WHALE_CHEEK = '#f6a8c8';
     const WHALE_EYE = '#ffffff';
+    const WHALE_PUPIL = '#18275a';
+    const WHALE_SCREEN = '#cfd8e8';
 
-    function drawWhale(canvas) {
+    function paintWhale(canvas, mode) {
+      if (canvas === null) return;
       const context = canvas.getContext('2d');
       if (context === null) return;
-      const size = canvas.width / 20;
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      for (let y = 0; y < WHALE_ROWS.length; y += 1) {
-        const row = WHALE_ROWS[y];
-        for (let x = 0; x < row.length; x += 1) {
-          const cell = row[x];
-          if (cell === '.') continue;
-          context.fillStyle = cell === 'o' ? WHALE_EYE : (y >= 9 ? WHALE_SHADE : WHALE_INK);
-          context.fillRect(x * size, y * size, size, size);
-        }
+      context.clearRect(0, 0, 32, 18);
+      const outline = () => {
+        context.lineWidth = 1;
+        context.strokeStyle = WHALE_EDGE;
+        context.stroke();
+      };
+
+      // spout above the head
+      context.fillStyle = WHALE_HILITE;
+      const spoutX = mode === 'work' ? 12 : 9;
+      context.fillRect(spoutX, 0, 1, 1);
+      context.fillRect(spoutX - 1, 1, 1, 1);
+      context.fillRect(spoutX + 1, 1, 1, 1);
+      context.fillRect(spoutX, 1, 1, 1);
+      context.fillRect(spoutX - 2, 0, 1, 1);
+      context.fillRect(spoutX + 3, 0, 1, 1);
+
+      const pixelZ = (x, y) => {
+        context.fillStyle = '#dbe6ff';
+        context.fillRect(x, y, 1, 1);
+        context.fillRect(x + 1, y, 1, 1);
+        context.fillRect(x + 2, y, 1, 1);
+        context.fillRect(x + 1, y + 1, 1, 1);
+        context.fillRect(x, y + 2, 1, 1);
+        context.fillRect(x + 1, y + 2, 1, 1);
+        context.fillRect(x + 2, y + 2, 1, 1);
+      };
+
+      if (mode === 'work') {
+        context.beginPath();
+        context.ellipse(12.5, 9, 8.4, 7, -0.08, 0, Math.PI * 2);
+        context.fillStyle = WHALE_BODY;
+        context.fill();
+        outline();
+
+        context.beginPath();
+        context.ellipse(10.5, 6.4, 4.2, 3.1, -0.2, 0, Math.PI * 2);
+        context.fillStyle = '#5c8bff';
+        context.fill();
+
+        // belly
+        context.beginPath();
+        context.ellipse(13, 12.4, 6, 3.2, 0, 0, Math.PI);
+        context.fillStyle = WHALE_BELLY;
+        context.fill();
+
+        // tail fins
+        context.beginPath();
+        context.moveTo(19.5, 6);
+        context.quadraticCurveTo(25.5, 2, 27.5, 5);
+        context.quadraticCurveTo(24, 6.4, 22, 9);
+        context.closePath();
+        context.fillStyle = WHALE_BODY;
+        context.fill();
+        outline();
+
+        // eye
+        context.beginPath();
+        context.arc(9.4, 5.9, 1.8, 0, Math.PI * 2);
+        context.fillStyle = WHALE_EYE;
+        context.fill();
+        outline();
+        context.beginPath();
+        context.ellipse(9.7, 6.1, 0.8, 1.25, 0, 0, Math.PI * 2);
+        context.fillStyle = WHALE_PUPIL;
+        context.fill();
+
+        // cheek
+        context.beginPath();
+        context.arc(6.4, 8.7, 1.2, 0, Math.PI * 2);
+        context.fillStyle = WHALE_CHEEK;
+        context.fill();
+
+        // laptop
+        context.beginPath();
+        context.rect(16, 11.2, 11.6, 4.6);
+        context.fillStyle = '#b9c6df';
+        context.fill();
+        outline();
+        context.beginPath();
+        context.rect(17.2, 12.1, 9.2, 2.6);
+        context.fillStyle = '#24345f';
+        context.fill();
+        context.fillStyle = WHALE_HILITE;
+        context.fillRect(19.5, 12.6, 2.4, 1);
+        context.fillRect(18.8, 13.4, 1, 1);
+        context.fillRect(21.8, 13.4, 1, 1);
+      } else {
+        // body lying down
+        context.beginPath();
+        context.ellipse(14.5, 11.2, 10.4, 4.4, 0, 0, Math.PI * 2);
+        context.fillStyle = WHALE_BODY;
+        context.fill();
+        outline();
+
+        // head
+        context.beginPath();
+        context.ellipse(7.4, 10.4, 4.5, 4.1, 0, 0, Math.PI * 2);
+        context.fillStyle = WHALE_BODY;
+        context.fill();
+        outline();
+
+        // belly
+        context.beginPath();
+        context.ellipse(12.5, 13.8, 7.6, 1.8, 0, 0, Math.PI);
+        context.fillStyle = WHALE_BELLY;
+        context.fill();
+
+        // closed eye
+        context.beginPath();
+        context.arc(6.3, 9.2, 1.3, 0.35, Math.PI * 0.9);
+        context.lineWidth = 1;
+        context.strokeStyle = WHALE_PUPIL;
+        context.stroke();
+
+        // cheek
+        context.beginPath();
+        context.arc(4.2, 11.2, 1.1, 0, Math.PI * 2);
+        context.fillStyle = WHALE_CHEEK;
+        context.fill();
+
+        // tail fins
+        context.beginPath();
+        context.moveTo(22, 8.5);
+        context.quadraticCurveTo(28, 4, 30, 6.6);
+        context.quadraticCurveTo(26.5, 8.2, 24, 10.4);
+        context.closePath();
+        context.fillStyle = WHALE_BODY;
+        context.fill();
+        outline();
+
+        pixelZ(25, 1);
+        pixelZ(28, 4);
       }
+
+      // Hard-edge the drawing so the desk pet reads as pixel art.
+      const image = context.getImageData(0, 0, 32, 18);
+      const pixels = image.data;
+      for (let index = 0; index < pixels.length; index += 4) {
+        pixels[index + 3] = pixels[index + 3] < 128 ? 0 : 255;
+      }
+      context.putImageData(image, 0, 0);
     }
 
     function WhalePet() {
+      const dockRef = React.useRef(null);
       const canvasRef = React.useRef(null);
+      const dragRef = React.useRef({ active: false, startX: 0, base: 0 });
       const [motion, setMotion] = React.useState({ x: 0, y: 0, flip: false });
+      const [dragX, setDragX] = React.useState(0);
+      const [working, setWorking] = React.useState(busy.running);
+
       React.useEffect(() => {
-        drawWhale(canvasRef.current);
+        const listener = (next) => setWorking(next);
+        busyListeners.add(listener);
+        setWorking(busy.running);
+        return () => {
+          busyListeners.delete(listener);
+        };
       }, []);
+
+      React.useEffect(() => {
+        paintWhale(canvasRef.current, working ? 'work' : 'sleep');
+      }, [working]);
+
       React.useEffect(() => {
         let alive = true;
         let timer = 0;
@@ -1023,37 +1165,65 @@ window.__ModuleLoader__.load({
           timer = window.setTimeout(() => {
             if (!alive) return;
             const roll = Math.random();
-            if (roll < 0.32) {
+            if (roll < 0.34) {
               // hop
-              setMotion({ x: 0, y: -16, flip: false });
-              window.setTimeout(() => { if (alive) setMotion({ x: 0, y: 0, flip: false }); }, 300);
-            } else if (roll < 0.72) {
+              setMotion({ x: 0, y: -15, flip: false });
+              window.setTimeout(() => { if (alive) setMotion({ x: 0, y: 0, flip: false }); }, 320);
+            } else if (roll < 0.7) {
               // dash to one side and come back
               const dir = Math.random() < 0.5 ? -1 : 1;
-              setMotion({ x: dir * 46, y: 0, flip: dir < 0 });
-              window.setTimeout(() => { if (alive) setMotion({ x: dir * 20, y: 0, flip: dir < 0 }); }, 780);
-              window.setTimeout(() => { if (alive) setMotion({ x: 0, y: 0, flip: false }); }, 1500);
+              setMotion({ x: dir * 40, y: 0, flip: dir < 0 });
+              window.setTimeout(() => { if (alive) setMotion({ x: dir * 16, y: 0, flip: dir < 0 }); }, 720);
+              window.setTimeout(() => { if (alive) setMotion({ x: 0, y: 0, flip: false }); }, 1400);
             }
-            schedule(2400 + Math.random() * 3400);
+            schedule(2600 + Math.random() * 3400);
           }, delay);
         };
-        schedule(1500 + Math.random() * 1500);
+        schedule(1400 + Math.random() * 1400);
         return () => {
           alive = false;
           window.clearTimeout(timer);
         };
       }, []);
-      return h('div', { className: 'vg-whale', 'aria-hidden': true },
+
+      const onPointerDown = React.useCallback((event) => {
+        if (event.button !== 0) return;
+        dragRef.current = { active: true, startX: event.clientX, base: dragX };
+        if (typeof event.currentTarget.setPointerCapture === 'function') {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+      }, [dragX]);
+
+      const onPointerMove = React.useCallback((event) => {
+        if (!dragRef.current.active) return;
+        const dock = dockRef.current;
+        if (dock === null) return;
+        const limit = Math.max(0, dock.clientWidth / 2 - 36);
+        const next = dragRef.current.base + (event.clientX - dragRef.current.startX);
+        setDragX(Math.max(-limit, Math.min(limit, next)));
+      }, []);
+
+      const onPointerUp = React.useCallback(() => {
+        dragRef.current.active = false;
+      }, []);
+
+      return h('div', { className: 'vg-whale', ref: dockRef, 'aria-hidden': true },
         h('div', { className: 'vg-whale__bob' },
-          h('canvas', {
-            ref: canvasRef,
-            className: 'vg-whale__canvas',
-            width: 20,
-            height: 11,
-            style: {
-              transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
-            },
-          }),
+          h('div', { className: 'vg-whale__drag', style: { transform: 'translateX(' + dragX + 'px)' } },
+            h('canvas', {
+              ref: canvasRef,
+              className: 'vg-whale__canvas',
+              width: 32,
+              height: 18,
+              onPointerDown,
+              onPointerMove,
+              onPointerUp,
+              onPointerCancel: onPointerUp,
+              style: {
+                transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
+              },
+            }),
+          ),
         ),
       );
     }

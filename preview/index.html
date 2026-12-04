@@ -50,7 +50,7 @@
         left: 50%;
         bottom: 352px;
         width: min(760px, calc(100vw - 96px));
-        height: 46px;
+        height: 44px;
         transform: translateX(-50%);
         display: flex;
         justify-content: center;
@@ -59,13 +59,38 @@
         pointer-events: none;
       }
 
+      .whale-bob {
+        animation: whale-bob 2.8s ease-in-out infinite;
+        will-change: transform;
+      }
+
+      .whale-drag {
+        will-change: transform;
+      }
+
       .whale-dock canvas {
-        width: 96px;
-        height: 52.8px;
+        width: 64px;
+        height: 36px;
         image-rendering: pixelated;
+        pointer-events: auto;
+        cursor: grab;
         transform-origin: 50% 100%;
-        transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.32, 1.35);
-        filter: drop-shadow(0 0 10px rgba(77, 125, 255, 0.35));
+        transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35);
+        filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35));
+      }
+
+      .whale-dock canvas:active {
+        cursor: grabbing;
+      }
+
+      @keyframes whale-bob {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-3px);
+        }
       }
 
       .panel {
@@ -232,8 +257,12 @@
       <canvas id="field"></canvas>
     </div>
 
-    <div class="whale-dock" aria-hidden="true">
-      <canvas id="whale" width="20" height="11"></canvas>
+    <div class="whale-dock" id="whale-dock" aria-hidden="true">
+      <div class="whale-bob">
+        <div class="whale-drag" id="whale-drag">
+          <canvas id="whale" width="32" height="18"></canvas>
+        </div>
+      </div>
     </div>
 
     <div class="panel">
@@ -418,20 +447,16 @@
             this.color = DEFAULT_COLOR;
             this.palette = makePalette(this.color);
             this.atlas = buildAtlas(this.palette);
-            this.meteors = [];
-            for (let index = 0; index < 24; index += 1) {
-              const tip = hash2(index, 3, 71) > 0.5 ? 1 : -1;
-              const tilt = (hash2(index, 5, 73) - 0.5) * 0.6;
-              this.meteors.push({
-                x0: hash2(index, 7, 79),
-                y0: hash2(index, 9, 83),
-                dirX: Math.cos(tilt) * tip,
-                dirY: 0.5 + hash2(index, 11, 89) * 0.3,
-                speed: 70 + hash2(index, 13, 97) * 130,
-                len: 40 + hash2(index, 17, 101) * 90,
-                width: 1 + hash2(index, 19, 103) * 1.3,
-                alpha: 0.26 + hash2(index, 23, 107) * 0.40,
-                phase: hash2(index, 29, 109) * Math.PI * 2,
+            this.particles = [];
+            for (let index = 0; index < 44; index += 1) {
+              this.particles.push({
+                x: hash2(index, 3, 71),
+                y: hash2(index, 9, 13),
+                drift: (hash2(index, 11, 29) - 0.5) * 0.08,
+                speed: 0.5 + hash2(index, 13, 31) * 0.9,
+                size: 0.7 + hash2(index, 17, 37) * 1.8,
+                phase: hash2(index, 19, 41) * Math.PI * 2,
+                shoot: hash2(index, 23, 43) > 0.74,
               });
             }
             this.ratio = 50;
@@ -583,32 +608,35 @@
             context.fillStyle = fog;
             context.fillRect(0, 0, width, height);
 
-            // meteors drifting diagonally across the field
-            const spanX = width + 260;
-            const spanY = height + 260;
-            for (let index2 = 0; index2 < this.meteors.length; index2 += 1) {
-              const meteor = this.meteors[index2];
-              const runSpeed = meteor.speed * (this.busy ? 1.9 : 1);
-              const headX = ((meteor.x0 * spanX + meteor.dirX * st * runSpeed) % spanX + spanX) % spanX - 130;
-              const headY = ((meteor.y0 * spanY + meteor.dirY * st * runSpeed) % spanY + spanY) % spanY - 130;
-              const tailX = headX - meteor.dirX * meteor.len;
-              const tailY = headY - meteor.dirY * meteor.len;
-              const flicker = 0.72 + 0.28 * Math.sin(st * (this.busy ? 5.2 : 2.2) + meteor.phase);
-              const trail = context.createLinearGradient(headX, headY, tailX, tailY);
-              trail.addColorStop(0, palette.hot);
-              trail.addColorStop(1, 'rgba(0, 0, 0, 0)');
-              context.strokeStyle = trail;
-              context.lineWidth = meteor.width;
-              context.globalAlpha = meteor.alpha * flicker;
-              context.beginPath();
-              context.moveTo(headX, headY);
-              context.lineTo(tailX, tailY);
-              context.stroke();
-              context.fillStyle = '#ffffff';
-              context.globalAlpha = Math.min(1, meteor.alpha * flicker * 1.7);
-              context.beginPath();
-              context.arc(headX, headY, meteor.width * 0.9, 0, Math.PI * 2);
-              context.fill();
+            // drifting motes, and sparks that streak across while a session runs
+            for (let index2 = 0; index2 < this.particles.length; index2 += 1) {
+              const mote = this.particles[index2];
+              const px = ((mote.x + st * mote.drift * 0.10) % 1 + 1) % 1;
+              const py = ((mote.y + st * mote.speed * 0.06) % 1 + 1) % 1;
+              const x = px * width;
+              const y = py * height;
+              const twinkle = 0.5 + 0.5 * Math.sin(st * (this.busy ? 3.6 : 1.8) + mote.phase);
+              if (mote.shoot && this.busy) {
+                const angle = st * 0.05 + mote.phase;
+                const dx = Math.cos(angle) * 46;
+                const dy = Math.sin(angle) * 22;
+                const spark = context.createLinearGradient(x, y, x - dx, y - dy);
+                spark.addColorStop(0, palette.hot);
+                spark.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                context.strokeStyle = spark;
+                context.lineWidth = mote.size;
+                context.globalAlpha = 0.20 + twinkle * 0.30;
+                context.beginPath();
+                context.moveTo(x, y);
+                context.lineTo(x - dx, y - dy);
+                context.stroke();
+              } else {
+                context.fillStyle = palette.hot;
+                context.globalAlpha = 0.10 + twinkle * 0.30;
+                context.beginPath();
+                context.arc(x, y, mote.size, 0, Math.PI * 2);
+                context.fill();
+              }
             }
             context.globalAlpha = 1;
 
@@ -842,50 +870,203 @@
         renderColor();
         field.start();
 
-        // pixel whale desk pet: hops and dashes above the composer
-        const WHALE_ROWS = [
-          '...........####.....',
-          '.........########...',
-          '........##########..',
-          '.......############.',
-          '......##############',
-          '..##..##############',
-          '.####.############o#',
-          '.#####.#############',
-          '..####..############',
-          '.........####..#####',
-          '..........##....###.',
-        ];
-        const whaleCanvas = document.getElementById('whale');
-        (function animateWhale() {
-          const context = whaleCanvas.getContext('2d');
-          const size = whaleCanvas.width / 20;
-          for (let y = 0; y < WHALE_ROWS.length; y += 1) {
-            for (let x = 0; x < WHALE_ROWS[y].length; x += 1) {
-              const cell = WHALE_ROWS[y][x];
-              if (cell === '.') continue;
-              context.fillStyle = cell === 'o' ? '#ffffff' : (y >= 9 ? '#2f54c9' : '#4d7dff');
-              context.fillRect(x * size, y * size, size, size);
-            }
+        // pixel whale desk pet: naps when idle, works at its laptop while busy
+        const WHALE_EDGE = '#1c3a92';
+        const WHALE_BODY = '#4d7dff';
+        const WHALE_HILITE = '#7ea4ff';
+        const WHALE_BELLY = '#eef4ff';
+        const WHALE_CHEEK = '#f6a8c8';
+        const WHALE_EYE = '#ffffff';
+        const WHALE_PUPIL = '#18275a';
+        const WHALE_SCREEN = '#cfd8e8';
+
+        function paintWhale(canvas, mode) {
+          const context = canvas.getContext('2d');
+          context.clearRect(0, 0, 32, 18);
+          const outline = () => {
+            context.lineWidth = 1;
+            context.strokeStyle = WHALE_EDGE;
+            context.stroke();
+          };
+
+          context.fillStyle = WHALE_HILITE;
+          const spoutX = mode === 'work' ? 12 : 9;
+          context.fillRect(spoutX, 0, 1, 1);
+          context.fillRect(spoutX - 1, 1, 1, 1);
+          context.fillRect(spoutX + 1, 1, 1, 1);
+          context.fillRect(spoutX, 1, 1, 1);
+          context.fillRect(spoutX - 2, 0, 1, 1);
+          context.fillRect(spoutX + 3, 0, 1, 1);
+
+          const pixelZ = (x, y) => {
+            context.fillStyle = '#dbe6ff';
+            context.fillRect(x, y, 1, 1);
+            context.fillRect(x + 1, y, 1, 1);
+            context.fillRect(x + 2, y, 1, 1);
+            context.fillRect(x + 1, y + 1, 1, 1);
+            context.fillRect(x, y + 2, 1, 1);
+            context.fillRect(x + 1, y + 2, 1, 1);
+            context.fillRect(x + 2, y + 2, 1, 1);
+          };
+
+          if (mode === 'work') {
+            context.beginPath();
+            context.ellipse(12.5, 9, 8.4, 7, -0.08, 0, Math.PI * 2);
+            context.fillStyle = WHALE_BODY;
+            context.fill();
+            outline();
+
+            context.beginPath();
+            context.ellipse(10.5, 6.4, 4.2, 3.1, -0.2, 0, Math.PI * 2);
+            context.fillStyle = '#5c8bff';
+            context.fill();
+
+            context.beginPath();
+            context.ellipse(13, 12.4, 6, 3.2, 0, 0, Math.PI);
+            context.fillStyle = WHALE_BELLY;
+            context.fill();
+
+            context.beginPath();
+            context.moveTo(19.5, 6);
+            context.quadraticCurveTo(25.5, 2, 27.5, 5);
+            context.quadraticCurveTo(24, 6.4, 22, 9);
+            context.closePath();
+            context.fillStyle = WHALE_BODY;
+            context.fill();
+            outline();
+
+            context.beginPath();
+            context.arc(9.4, 5.9, 1.8, 0, Math.PI * 2);
+            context.fillStyle = WHALE_EYE;
+            context.fill();
+            outline();
+            context.beginPath();
+            context.ellipse(9.7, 6.1, 0.8, 1.25, 0, 0, Math.PI * 2);
+            context.fillStyle = WHALE_PUPIL;
+            context.fill();
+
+            context.beginPath();
+            context.arc(6.4, 8.7, 1.2, 0, Math.PI * 2);
+            context.fillStyle = WHALE_CHEEK;
+            context.fill();
+
+            context.beginPath();
+            context.rect(16, 11.2, 11.6, 4.6);
+            context.fillStyle = '#b9c6df';
+            context.fill();
+            outline();
+            context.beginPath();
+            context.rect(17.2, 12.1, 9.2, 2.6);
+            context.fillStyle = '#24345f';
+            context.fill();
+            context.fillStyle = WHALE_HILITE;
+            context.fillRect(19.5, 12.6, 2.4, 1);
+            context.fillRect(18.8, 13.4, 1, 1);
+            context.fillRect(21.8, 13.4, 1, 1);
+          } else {
+            context.beginPath();
+            context.ellipse(14.5, 11.2, 10.4, 4.4, 0, 0, Math.PI * 2);
+            context.fillStyle = WHALE_BODY;
+            context.fill();
+            outline();
+
+            context.beginPath();
+            context.ellipse(7.4, 10.4, 4.5, 4.1, 0, 0, Math.PI * 2);
+            context.fillStyle = WHALE_BODY;
+            context.fill();
+            outline();
+
+            context.beginPath();
+            context.ellipse(12.5, 13.8, 7.6, 1.8, 0, 0, Math.PI);
+            context.fillStyle = WHALE_BELLY;
+            context.fill();
+
+            context.beginPath();
+            context.arc(6.3, 9.2, 1.3, 0.35, Math.PI * 0.9);
+            context.lineWidth = 1;
+            context.strokeStyle = WHALE_PUPIL;
+            context.stroke();
+
+            context.beginPath();
+            context.arc(4.2, 11.2, 1.1, 0, Math.PI * 2);
+            context.fillStyle = WHALE_CHEEK;
+            context.fill();
+
+            context.beginPath();
+            context.moveTo(22, 8.5);
+            context.quadraticCurveTo(28, 4, 30, 6.6);
+            context.quadraticCurveTo(26.5, 8.2, 24, 10.4);
+            context.closePath();
+            context.fillStyle = WHALE_BODY;
+            context.fill();
+            outline();
+
+            pixelZ(25, 1);
+            pixelZ(28, 4);
           }
-          const applyMotion = (x, y, flip) => {
-            whaleCanvas.style.transform = 'translate(' + x + 'px,' + y + 'px) scaleX(' + (flip ? -1 : 1) + ')';
-          };
-          const step = () => {
-            const roll = Math.random();
-            if (roll < 0.34) {
-              applyMotion(0, -16, false);
-              window.setTimeout(() => applyMotion(0, 0, false), 300);
-            } else if (roll < 0.75) {
-              const dir = Math.random() < 0.5 ? -1 : 1;
-              applyMotion(dir * 46, 0, dir < 0);
-              window.setTimeout(() => applyMotion(dir * 20, 0, dir < 0), 780);
-              window.setTimeout(() => applyMotion(0, 0, false), 1500);
-            }
-            window.setTimeout(step, 2400 + Math.random() * 3400);
-          };
-          window.setTimeout(step, 900);
-        })();
+
+          // Hard-edge the drawing so the desk pet reads as pixel art.
+          const image = context.getImageData(0, 0, 32, 18);
+          const pixels = image.data;
+          for (let index = 0; index < pixels.length; index += 4) {
+            pixels[index + 3] = pixels[index + 3] < 128 ? 0 : 255;
+          }
+          context.putImageData(image, 0, 0);
+        }
+
+        const whaleCanvas = document.getElementById('whale');
+        const whaleDock = document.getElementById('whale-dock');
+        const whaleDrag = document.getElementById('whale-drag');
+        const forcedWhaleMode = params.get('whale');
+        const currentWhaleMode = () => {
+          if (forcedWhaleMode === 'work' || forcedWhaleMode === 'sleep') return forcedWhaleMode;
+          return field.busy ? 'work' : 'sleep';
+        };
+        let whaleMode = currentWhaleMode();
+        paintWhale(whaleCanvas, whaleMode);
+        window.setInterval(() => {
+          const next = currentWhaleMode();
+          if (next === whaleMode) return;
+          whaleMode = next;
+          paintWhale(whaleCanvas, next);
+        }, 400);
+
+        const applyMotion = (x, y, flip) => {
+          whaleCanvas.style.transform = 'translate(' + x + 'px,' + y + 'px) scaleX(' + (flip ? -1 : 1) + ')';
+        };
+        const step = () => {
+          const roll = Math.random();
+          if (roll < 0.34) {
+            applyMotion(0, -15, false);
+            window.setTimeout(() => applyMotion(0, 0, false), 320);
+          } else if (roll < 0.7) {
+            const dir = Math.random() < 0.5 ? -1 : 1;
+            applyMotion(dir * 40, 0, dir < 0);
+            window.setTimeout(() => applyMotion(dir * 16, 0, dir < 0), 720);
+            window.setTimeout(() => applyMotion(0, 0, false), 1400);
+          }
+          window.setTimeout(step, 2600 + Math.random() * 3400);
+        };
+        window.setTimeout(step, 1400);
+
+        let whaleDragState = { active: false, startX: 0, base: 0 };
+        let whaleDragX = 0;
+        whaleCanvas.addEventListener('pointerdown', (event) => {
+          if (event.button !== 0) return;
+          whaleDragState = { active: true, startX: event.clientX, base: whaleDragX };
+          if (typeof whaleCanvas.setPointerCapture === 'function') whaleCanvas.setPointerCapture(event.pointerId);
+        });
+        whaleCanvas.addEventListener('pointermove', (event) => {
+          if (!whaleDragState.active) return;
+          const limit = Math.max(0, whaleDock.clientWidth / 2 - 36);
+          whaleDragX = Math.max(-limit, Math.min(limit, whaleDragState.base + (event.clientX - whaleDragState.startX)));
+          whaleDrag.style.transform = 'translateX(' + whaleDragX + 'px)';
+        });
+        const stopWhaleDrag = () => {
+          whaleDragState.active = false;
+        };
+        whaleCanvas.addEventListener('pointerup', stopWhaleDrag);
+        whaleCanvas.addEventListener('pointercancel', stopWhaleDrag);
 
         if (window.matchMedia) {
           const media = window.matchMedia(MOTION_QUERY);
