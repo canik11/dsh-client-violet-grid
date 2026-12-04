@@ -1017,6 +1017,14 @@ window.__ModuleLoader__.load({
     const whaleImages = new Map();
     const whaleWaiters = new Map();
 
+    function composerCardFor(from) {
+      const container = from.parentElement;
+      if (container === null) return null;
+      const bar = container.querySelector('[data-slot="conversation.composer.bar"]');
+      if (bar === null) return null;
+      return bar.querySelector('[class*="_card"]') ?? bar.firstElementChild;
+    }
+
     function loadWhaleImage(mode) {
       if (whaleImages.has(mode)) return Promise.resolve(whaleImages.get(mode));
       if (whaleWaiters.has(mode)) return whaleWaiters.get(mode);
@@ -1098,6 +1106,7 @@ window.__ModuleLoader__.load({
 
       const floatRef = React.useRef(null);
       const bobRef = React.useRef(null);
+      const fillRef = React.useRef(null);
       const [hidden, setHidden] = React.useState(!state.whale);
       const [jumping, setJumping] = React.useState(false);
 
@@ -1109,6 +1118,28 @@ window.__ModuleLoader__.load({
       // 137-frame atlas every four seconds; the pet itself only keeps its idle
       // bob, so the overlay owns the animation and hiding stays cheap.
       React.useEffect(() => undefined, []);
+
+      // The dock row is full width, so the pet measures the composer card below
+      // it and parks in that card's top-right corner instead of the row's edge.
+      React.useLayoutEffect(() => {
+        const fill = fillRef.current;
+        if (fill === null) return undefined;
+        const target = composerCardFor(fill);
+        if (target === null) return undefined;
+        const place = () => {
+          const rect = target.getBoundingClientRect();
+          const width = target.offsetWidth > 0 ? target.offsetWidth : rect.width;
+          fill.style.width = Math.round(width) + 'px';
+        };
+        place();
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+        if (observer !== null) observer.observe(target);
+        window.addEventListener('resize', place);
+        return () => {
+          if (observer !== null) observer.disconnect();
+          window.removeEventListener('resize', place);
+        };
+      }, [hidden]);
 
       React.useEffect(() => {
         const floating = floatRef.current;
@@ -1199,7 +1230,7 @@ window.__ModuleLoader__.load({
         style: { '--dx': dx + 'px', animationDelay: (index % 3) * 60 + 'ms' },
       }));
 
-      return h('div', { className: 'vg-whale', 'aria-hidden': true, style: hidden ? { display: 'none' } : undefined },
+      return h('div', { className: 'vg-whale', ref: fillRef, 'aria-hidden': true, style: hidden ? { display: 'none' } : undefined },
         h('div', { className: 'vg-whale__bob', ref: bobRef },
           h('span', {
             className: 'vg-whale__motion',
