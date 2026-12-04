@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-client-violet-grid
+      name: '@local/dsh-client-violet-grid'
