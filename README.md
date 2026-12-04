@@ -14,8 +14,9 @@
 - 有会话正在执行（回答生成 / 工具运行）时，背景切换到「忙碌模式」，并把思考强度只叠加到
   下落速度上：off×2、low×3、medium×3.5、high×4、max×5；其余流动保持原速，空闲后恢复。
 - 主题同时重映射 DSH 的颜色变量：侧边栏、输入框、菜单、代码块都跟随暗紫。
-- 输入框上方有一只像素小鲸鱼桌宠：平时轻轻浮动，随机跳一下或左右跑一小段，再回到原位；
-  纯装饰，不占用输入框的操作。
+- 输入框上方有一只像素小鲸鱼桌宠（素材由用户提供）：空闲时趴着睡觉，agent 工作时
+  切换成「用电脑打字」的形象；会随机跳一下、左右跑一小段，也可以按住它拖到窗口里的
+  任意位置；纯装饰，不占用输入框的操作。
 
 ## 安装与启用
 
@@ -42,15 +43,17 @@ plugin_manager install_bundle(target: D:\\dsh\\WorkSpace\\dsh-client-violet-grid
 直接用浏览器打开 [`preview/index.html`](preview/index.html)，拖动滑杆即可看到与插件
 一致的绘制效果，把鼠标移到画面上可以看到「挤开」效果（预览页不依赖 DSH，也不读写
 任何 DSH 数据）。勾选「模拟 agent 忙碌时的背景」并选择思考强度可以预览忙碌模式；
-加 `?push=720,420` 可以模拟指针停在某个坐标，加 `?t=3` 可以跳到动画的第 3 秒，
-加 `?speed=150`、`?effort=high` 可以预设滑杆，方便截图。
+鲸鱼可以用鼠标按住拖到任意位置；加 `?push=720,420` 可以模拟指针停在某个坐标，
+加 `?t=3` 可以跳到动画的第 3 秒，加 `?speed=150`、`?effort=high` 可以预设滑杆，
+加 `?whale=work` / `?whale=sleep` 可以固定桌宠形象，方便截图。
 
 ## 文件分工
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.js` | Host 侧入口，空实现（主题完全在 Client 侧） |
-| `client.js` | 主题的全部逻辑：颜色变量、Canvas 背景、滑杆面板 |
+| `index.js` | Host 侧入口，注册 `/plugins/dsh-client-violet-grid/assets/*` 静态资源路由（桌宠图片） |
+| `client.js` | 主题的全部逻辑：颜色变量、Canvas 背景、滑杆面板、鲸鱼桌宠 |
+| `assets/` | 桌宠的像素素材（`whale-work.png`、`whale-sleep.png`） |
 | `cordis.patch.yml` | 把本 bundle 注册进 DSH 的配置补丁 |
 | `locale/*.json` | 插件列表里的标题和描述 |
 | `docs/DETAIL.md` | 插件详情页说明 |

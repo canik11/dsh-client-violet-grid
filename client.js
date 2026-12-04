@@ -222,10 +222,10 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
-      '.vg-whale { display: flex; justify-content: center; height: 44px; align-items: flex-end; pointer-events: none; overflow: hidden; }',
+      '.vg-whale { position: fixed; inset: 0; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 46px; pointer-events: none; z-index: 40; overflow: hidden; }',
       '.vg-whale__bob { animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
-      '.vg-whale__drag { will-change: transform; }',
-      '.vg-whale__canvas { width: 64px; height: 36px; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
+      '.vg-whale__bob--placed { position: fixed; animation: none; will-change: auto; }',
+      '.vg-whale__canvas { width: 66px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
       '.vg-whale__canvas:active { cursor: grabbing; }',
       '@keyframes vg-whale-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }',
     ].join('\n');
@@ -978,171 +978,59 @@ window.__ModuleLoader__.load({
       return null;
     }
 
-    // Two-frame pixel whale that idles above the composer.
-    // 'work' sits at a laptop, 'sleep' naps with a little zz.
-    const WHALE_EDGE = '#1c3a92';
-    const WHALE_BODY = '#4d7dff';
-    const WHALE_HILITE = '#7ea4ff';
-    const WHALE_BELLY = '#eef4ff';
-    const WHALE_CHEEK = '#f6a8c8';
-    const WHALE_EYE = '#ffffff';
-    const WHALE_PUPIL = '#18275a';
-    const WHALE_SCREEN = '#cfd8e8';
+    // User-supplied pixel whale. Two frames: working at a laptop, or napping.
+    const WINDOW_MARGIN = 8;
+    const WHALE_SPRITE = {
+      work: 'whale-work.png',
+      sleep: 'whale-sleep.png',
+    };
+    const WHALE_ASSET_PREFIX = '/plugins/' + PACKAGE_ID + '/assets';
+    const whaleImages = new Map();
+    const whaleWaiters = new Map();
 
-    function paintWhale(canvas, mode) {
+    function whaleAssetPath(mode) {
+      return WHALE_ASSET_PREFIX + '/' + WHALE_SPRITE[mode];
+    }
+
+    function loadWhaleImage(mode) {
+      if (whaleImages.has(mode)) return Promise.resolve(whaleImages.get(mode));
+      if (whaleWaiters.has(mode)) return whaleWaiters.get(mode);
+      const image = new Image();
+      image.decoding = 'async';
+      const pending = new Promise((resolve) => {
+        image.onload = () => {
+          whaleImages.set(mode, image);
+          whaleWaiters.delete(mode);
+          resolve(image);
+        };
+        image.onerror = () => {
+          whaleWaiters.delete(mode);
+          resolve(null);
+        };
+      });
+      whaleWaiters.set(mode, pending);
+      image.src = whaleAssetPath(mode);
+      return pending;
+    }
+
+    function drawWhaleImage(canvas, mode) {
       if (canvas === null) return;
-      const context = canvas.getContext('2d');
-      if (context === null) return;
-      context.clearRect(0, 0, 32, 18);
-      const outline = () => {
-        context.lineWidth = 1;
-        context.strokeStyle = WHALE_EDGE;
-        context.stroke();
-      };
-
-      // spout above the head
-      context.fillStyle = WHALE_HILITE;
-      const spoutX = mode === 'work' ? 12 : 9;
-      context.fillRect(spoutX, 0, 1, 1);
-      context.fillRect(spoutX - 1, 1, 1, 1);
-      context.fillRect(spoutX + 1, 1, 1, 1);
-      context.fillRect(spoutX, 1, 1, 1);
-      context.fillRect(spoutX - 2, 0, 1, 1);
-      context.fillRect(spoutX + 3, 0, 1, 1);
-
-      const pixelZ = (x, y) => {
-        context.fillStyle = '#dbe6ff';
-        context.fillRect(x, y, 1, 1);
-        context.fillRect(x + 1, y, 1, 1);
-        context.fillRect(x + 2, y, 1, 1);
-        context.fillRect(x + 1, y + 1, 1, 1);
-        context.fillRect(x, y + 2, 1, 1);
-        context.fillRect(x + 1, y + 2, 1, 1);
-        context.fillRect(x + 2, y + 2, 1, 1);
-      };
-
-      if (mode === 'work') {
-        context.beginPath();
-        context.ellipse(12.5, 9, 8.4, 7, -0.08, 0, Math.PI * 2);
-        context.fillStyle = WHALE_BODY;
-        context.fill();
-        outline();
-
-        context.beginPath();
-        context.ellipse(10.5, 6.4, 4.2, 3.1, -0.2, 0, Math.PI * 2);
-        context.fillStyle = '#5c8bff';
-        context.fill();
-
-        // belly
-        context.beginPath();
-        context.ellipse(13, 12.4, 6, 3.2, 0, 0, Math.PI);
-        context.fillStyle = WHALE_BELLY;
-        context.fill();
-
-        // tail fins
-        context.beginPath();
-        context.moveTo(19.5, 6);
-        context.quadraticCurveTo(25.5, 2, 27.5, 5);
-        context.quadraticCurveTo(24, 6.4, 22, 9);
-        context.closePath();
-        context.fillStyle = WHALE_BODY;
-        context.fill();
-        outline();
-
-        // eye
-        context.beginPath();
-        context.arc(9.4, 5.9, 1.8, 0, Math.PI * 2);
-        context.fillStyle = WHALE_EYE;
-        context.fill();
-        outline();
-        context.beginPath();
-        context.ellipse(9.7, 6.1, 0.8, 1.25, 0, 0, Math.PI * 2);
-        context.fillStyle = WHALE_PUPIL;
-        context.fill();
-
-        // cheek
-        context.beginPath();
-        context.arc(6.4, 8.7, 1.2, 0, Math.PI * 2);
-        context.fillStyle = WHALE_CHEEK;
-        context.fill();
-
-        // laptop
-        context.beginPath();
-        context.rect(16, 11.2, 11.6, 4.6);
-        context.fillStyle = '#b9c6df';
-        context.fill();
-        outline();
-        context.beginPath();
-        context.rect(17.2, 12.1, 9.2, 2.6);
-        context.fillStyle = '#24345f';
-        context.fill();
-        context.fillStyle = WHALE_HILITE;
-        context.fillRect(19.5, 12.6, 2.4, 1);
-        context.fillRect(18.8, 13.4, 1, 1);
-        context.fillRect(21.8, 13.4, 1, 1);
-      } else {
-        // body lying down
-        context.beginPath();
-        context.ellipse(14.5, 11.2, 10.4, 4.4, 0, 0, Math.PI * 2);
-        context.fillStyle = WHALE_BODY;
-        context.fill();
-        outline();
-
-        // head
-        context.beginPath();
-        context.ellipse(7.4, 10.4, 4.5, 4.1, 0, 0, Math.PI * 2);
-        context.fillStyle = WHALE_BODY;
-        context.fill();
-        outline();
-
-        // belly
-        context.beginPath();
-        context.ellipse(12.5, 13.8, 7.6, 1.8, 0, 0, Math.PI);
-        context.fillStyle = WHALE_BELLY;
-        context.fill();
-
-        // closed eye
-        context.beginPath();
-        context.arc(6.3, 9.2, 1.3, 0.35, Math.PI * 0.9);
-        context.lineWidth = 1;
-        context.strokeStyle = WHALE_PUPIL;
-        context.stroke();
-
-        // cheek
-        context.beginPath();
-        context.arc(4.2, 11.2, 1.1, 0, Math.PI * 2);
-        context.fillStyle = WHALE_CHEEK;
-        context.fill();
-
-        // tail fins
-        context.beginPath();
-        context.moveTo(22, 8.5);
-        context.quadraticCurveTo(28, 4, 30, 6.6);
-        context.quadraticCurveTo(26.5, 8.2, 24, 10.4);
-        context.closePath();
-        context.fillStyle = WHALE_BODY;
-        context.fill();
-        outline();
-
-        pixelZ(25, 1);
-        pixelZ(28, 4);
-      }
-
-      // Hard-edge the drawing so the desk pet reads as pixel art.
-      const image = context.getImageData(0, 0, 32, 18);
-      const pixels = image.data;
-      for (let index = 0; index < pixels.length; index += 4) {
-        pixels[index + 3] = pixels[index + 3] < 128 ? 0 : 255;
-      }
-      context.putImageData(image, 0, 0);
+      loadWhaleImage(mode).then((image) => {
+        if (image === null || canvas === null) return;
+        if (canvas.width !== image.naturalWidth) canvas.width = image.naturalWidth;
+        if (canvas.height !== image.naturalHeight) canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (context === null) return;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0);
+      });
     }
 
     function WhalePet() {
-      const dockRef = React.useRef(null);
       const canvasRef = React.useRef(null);
-      const dragRef = React.useRef({ active: false, startX: 0, base: 0 });
+      const dragRef = React.useRef(null);
       const [motion, setMotion] = React.useState({ x: 0, y: 0, flip: false });
-      const [dragX, setDragX] = React.useState(0);
+      const [placement, setPlacement] = React.useState(null);
       const [working, setWorking] = React.useState(busy.running);
 
       React.useEffect(() => {
@@ -1155,7 +1043,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       React.useEffect(() => {
-        paintWhale(canvasRef.current, working ? 'work' : 'sleep');
+        drawWhaleImage(canvasRef.current, working ? 'work' : 'sleep');
       }, [working]);
 
       React.useEffect(() => {
@@ -1166,11 +1054,9 @@ window.__ModuleLoader__.load({
             if (!alive) return;
             const roll = Math.random();
             if (roll < 0.34) {
-              // hop
               setMotion({ x: 0, y: -15, flip: false });
               window.setTimeout(() => { if (alive) setMotion({ x: 0, y: 0, flip: false }); }, 320);
             } else if (roll < 0.7) {
-              // dash to one side and come back
               const dir = Math.random() < 0.5 ? -1 : 1;
               setMotion({ x: dir * 40, y: 0, flip: dir < 0 });
               window.setTimeout(() => { if (alive) setMotion({ x: dir * 16, y: 0, flip: dir < 0 }); }, 720);
@@ -1188,42 +1074,60 @@ window.__ModuleLoader__.load({
 
       const onPointerDown = React.useCallback((event) => {
         if (event.button !== 0) return;
-        dragRef.current = { active: true, startX: event.clientX, base: dragX };
+        const rect = event.currentTarget.getBoundingClientRect();
+        dragRef.current = {
+          id: event.pointerId,
+          offsetX: event.clientX - rect.left,
+          offsetY: event.clientY - rect.top,
+        };
         if (typeof event.currentTarget.setPointerCapture === 'function') {
           event.currentTarget.setPointerCapture(event.pointerId);
         }
-      }, [dragX]);
+      }, []);
 
       const onPointerMove = React.useCallback((event) => {
-        if (!dragRef.current.active) return;
-        const dock = dockRef.current;
-        if (dock === null) return;
-        const limit = Math.max(0, dock.clientWidth / 2 - 36);
-        const next = dragRef.current.base + (event.clientX - dragRef.current.startX);
-        setDragX(Math.max(-limit, Math.min(limit, next)));
+        const drag = dragRef.current;
+        if (drag === null || drag.id !== event.pointerId) return;
+        const width = 66;
+        const height = 52;
+        const left = Math.max(WINDOW_MARGIN, Math.min(window.innerWidth - width - WINDOW_MARGIN, event.clientX - drag.offsetX));
+        const top = Math.max(WINDOW_MARGIN, Math.min(window.innerHeight - height - WINDOW_MARGIN, event.clientY - drag.offsetY));
+        setPlacement({ left, top });
       }, []);
 
-      const onPointerUp = React.useCallback(() => {
-        dragRef.current.active = false;
+      const onPointerUp = React.useCallback((event) => {
+        const drag = dragRef.current;
+        if (drag === null) return;
+        dragRef.current = null;
+        if (typeof event.currentTarget.releasePointerCapture === 'function') {
+          try {
+            event.currentTarget.releasePointerCapture(drag.id);
+          } catch (error) {
+            /* release is best effort */
+          }
+        }
       }, []);
 
-      return h('div', { className: 'vg-whale', ref: dockRef, 'aria-hidden': true },
-        h('div', { className: 'vg-whale__bob' },
-          h('div', { className: 'vg-whale__drag', style: { transform: 'translateX(' + dragX + 'px)' } },
-            h('canvas', {
-              ref: canvasRef,
-              className: 'vg-whale__canvas',
-              width: 32,
-              height: 18,
-              onPointerDown,
-              onPointerMove,
-              onPointerUp,
-              onPointerCancel: onPointerUp,
-              style: {
-                transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
-              },
-            }),
-          ),
+      const bobStyle = placement === null
+        ? undefined
+        : { left: placement.left + 'px', top: placement.top + 'px' };
+
+      return h('div', { className: 'vg-whale', 'aria-hidden': true },
+        h('div', {
+          className: 'vg-whale__bob' + (placement === null ? '' : ' vg-whale__bob--placed'),
+          style: bobStyle,
+        },
+          h('canvas', {
+            ref: canvasRef,
+            className: 'vg-whale__canvas',
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerCancel: onPointerUp,
+            style: {
+              transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
+            },
+          }),
         ),
       );
     }
