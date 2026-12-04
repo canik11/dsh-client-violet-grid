@@ -45,6 +45,29 @@
         display: block;
       }
 
+      .whale-dock {
+        position: fixed;
+        left: 50%;
+        bottom: 352px;
+        width: min(760px, calc(100vw - 96px));
+        height: 46px;
+        transform: translateX(-50%);
+        display: flex;
+        justify-content: center;
+        align-items: flex-end;
+        overflow: hidden;
+        pointer-events: none;
+      }
+
+      .whale-dock canvas {
+        width: 96px;
+        height: 52.8px;
+        image-rendering: pixelated;
+        transform-origin: 50% 100%;
+        transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.32, 1.35);
+        filter: drop-shadow(0 0 10px rgba(77, 125, 255, 0.35));
+      }
+
       .panel {
         position: fixed;
         left: 50%;
@@ -207,6 +230,10 @@
   <body>
     <div class="stage" aria-hidden="true">
       <canvas id="field"></canvas>
+    </div>
+
+    <div class="whale-dock" aria-hidden="true">
+      <canvas id="whale" width="20" height="11"></canvas>
     </div>
 
     <div class="panel">
@@ -813,6 +840,51 @@
         renderSpeed();
         renderColor();
         field.start();
+
+        // pixel whale desk pet: hops and dashes above the composer
+        const WHALE_ROWS = [
+          '...........####.....',
+          '.........########...',
+          '........##########..',
+          '.......############.',
+          '......##############',
+          '..##..##############',
+          '.####.############o#',
+          '.#####.#############',
+          '..####..############',
+          '.........####..#####',
+          '..........##....###.',
+        ];
+        const whaleCanvas = document.getElementById('whale');
+        (function animateWhale() {
+          const context = whaleCanvas.getContext('2d');
+          const size = whaleCanvas.width / 20;
+          for (let y = 0; y < WHALE_ROWS.length; y += 1) {
+            for (let x = 0; x < WHALE_ROWS[y].length; x += 1) {
+              const cell = WHALE_ROWS[y][x];
+              if (cell === '.') continue;
+              context.fillStyle = cell === 'o' ? '#ffffff' : (y >= 9 ? '#2f54c9' : '#4d7dff');
+              context.fillRect(x * size, y * size, size, size);
+            }
+          }
+          const applyMotion = (x, y, flip) => {
+            whaleCanvas.style.transform = 'translate(' + x + 'px,' + y + 'px) scaleX(' + (flip ? -1 : 1) + ')';
+          };
+          const step = () => {
+            const roll = Math.random();
+            if (roll < 0.34) {
+              applyMotion(0, -16, false);
+              window.setTimeout(() => applyMotion(0, 0, false), 300);
+            } else if (roll < 0.75) {
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              applyMotion(dir * 46, 0, dir < 0);
+              window.setTimeout(() => applyMotion(dir * 20, 0, dir < 0), 780);
+              window.setTimeout(() => applyMotion(0, 0, false), 1500);
+            }
+            window.setTimeout(step, 2400 + Math.random() * 3400);
+          };
+          window.setTimeout(step, 900);
+        })();
 
         if (window.matchMedia) {
           const media = window.matchMedia(MOTION_QUERY);

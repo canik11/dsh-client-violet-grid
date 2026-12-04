@@ -222,6 +222,10 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
+      '.vg-whale { display: flex; justify-content: center; height: 56px; align-items: flex-end; pointer-events: none; overflow: hidden; }',
+      '.vg-whale__bob { animation: vg-whale-bob 2.6s ease-in-out infinite; }',
+      '.vg-whale__canvas { width: 96px; height: 52.8px; image-rendering: pixelated; transform-origin: 50% 100%; transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 10px rgba(77, 125, 255, 0.35)); }',
+      '@keyframes vg-whale-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }',
     ].join('\n');
 
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -972,6 +976,88 @@ window.__ModuleLoader__.load({
       return null;
     }
 
+    // Pixel whale that idles above the composer and occasionally hops or runs.
+    const WHALE_ROWS = [
+      '...........####.....',
+      '.........########...',
+      '........##########..',
+      '.......############.',
+      '......##############',
+      '..##..##############',
+      '.####.############o#',
+      '.#####.#############',
+      '..####..############',
+      '.........####..#####',
+      '..........##....###.',
+    ];
+    const WHALE_INK = '#4d7dff';
+    const WHALE_SHADE = '#2f54c9';
+    const WHALE_EYE = '#ffffff';
+
+    function drawWhale(canvas) {
+      const context = canvas.getContext('2d');
+      if (context === null) return;
+      const size = canvas.width / 20;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      for (let y = 0; y < WHALE_ROWS.length; y += 1) {
+        const row = WHALE_ROWS[y];
+        for (let x = 0; x < row.length; x += 1) {
+          const cell = row[x];
+          if (cell === '.') continue;
+          context.fillStyle = cell === 'o' ? WHALE_EYE : (y >= 9 ? WHALE_SHADE : WHALE_INK);
+          context.fillRect(x * size, y * size, size, size);
+        }
+      }
+    }
+
+    function WhalePet() {
+      const canvasRef = React.useRef(null);
+      const [motion, setMotion] = React.useState({ x: 0, y: 0, flip: false });
+      React.useEffect(() => {
+        drawWhale(canvasRef.current);
+      }, []);
+      React.useEffect(() => {
+        let alive = true;
+        let timer = 0;
+        const schedule = (delay) => {
+          timer = window.setTimeout(() => {
+            if (!alive) return;
+            const roll = Math.random();
+            if (roll < 0.32) {
+              // hop
+              setMotion({ x: 0, y: -16, flip: false });
+              window.setTimeout(() => { if (alive) setMotion({ x: 0, y: 0, flip: false }); }, 300);
+            } else if (roll < 0.72) {
+              // dash to one side and come back
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              setMotion({ x: dir * 46, y: 0, flip: dir < 0 });
+              window.setTimeout(() => { if (alive) setMotion({ x: dir * 20, y: 0, flip: dir < 0 }); }, 780);
+              window.setTimeout(() => { if (alive) setMotion({ x: 0, y: 0, flip: false }); }, 1500);
+            }
+            schedule(2400 + Math.random() * 3400);
+          }, delay);
+        };
+        schedule(1500 + Math.random() * 1500);
+        return () => {
+          alive = false;
+          window.clearTimeout(timer);
+        };
+      }, []);
+      return h('div', { className: 'vg-whale', 'aria-hidden': true },
+        h('div', { className: 'vg-whale__bob' },
+          h('canvas', {
+            ref: canvasRef,
+            className: 'vg-whale__canvas',
+            width: 20,
+            height: 11,
+            style: {
+              transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
+            },
+          }),
+        ),
+      );
+    }
+
     function SettingsPanel(props) {
       const translate = (key) => {
         if (typeof props.t === 'function') {
@@ -1128,6 +1214,12 @@ window.__ModuleLoader__.load({
         id: 'violet-grid-busy-bridge',
         order: 20,
       }, BusyBridge));
+
+      ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+        name: 'conversation.input.dock',
+        id: 'violet-grid-whale',
+        order: 30,
+      }, WhalePet));
     }
 
     return {
