@@ -255,7 +255,7 @@
     <div class="whale-dock" id="whale-dock" aria-hidden="true">
       <div class="whale-bob">
         <div class="whale-drag" id="whale-drag">
-          <canvas id="whale" width="32" height="18"></canvas>
+          <canvas id="whale" width="40" height="31"></canvas>
         </div>
       </div>
     </div>
@@ -951,7 +951,7 @@
             whaleCanvas.style.zIndex = '60';
           }
           const left = Math.max(8, Math.min(window.innerWidth - 104, event.clientX - whaleDrag.offsetX));
-          const top = Math.max(8, Math.min(window.innerHeight - 80, event.clientY - whaleDrag.offsetY));
+          const top = Math.max(8, Math.min(window.innerHeight - 82, event.clientY - whaleDrag.offsetY));
           whaleCanvas.style.left = left + 'px';
           whaleCanvas.style.top = top + 'px';
         });
