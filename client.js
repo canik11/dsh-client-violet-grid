@@ -229,6 +229,13 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
       '.vg-whale { display: flex; justify-content: flex-end; align-items: flex-end; height: 56px; padding-right: 12px; pointer-events: none; }',
+      // Hero home screen: the composer stack is flex-centered and the whale row
+      // used to reserve 56px between the workspace row and the input card, which
+      // read as two blank lines. In hero the pet overflows above the card
+      // instead (bottom-aligned, transparent hit area), so it never adds height;
+      // the docked (chat) composer keeps the 56px reservation so the pet cannot
+      // float over transcript text.
+      '[class*="composerHero"] .vg-whale, [data-phase="hero"] .vg-whale, [data-content-phase="hero"] .vg-whale { height: 0; margin-top: -8px; }',
       '.vg-whale__bob { position: relative; animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
       '.vg-whale__motion { display: inline-block; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); }',
       '.vg-whale__jump { display: inline-block; transform-origin: 50% 88%; }',
