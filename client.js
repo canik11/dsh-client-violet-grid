@@ -230,7 +230,8 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
       '.vg-whale { display: flex; justify-content: center; align-items: flex-end; height: 56px; pointer-events: none; }',
       '.vg-whale__bob { animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
-      '.vg-whale__canvas { width: 96px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
+      '.vg-whale__motion { display: inline-block; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); }',
+      '.vg-whale__canvas { width: 96px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
       '.vg-whale__canvas.is-dragging { position: fixed; z-index: 60; margin: 0; transition: none; transform: none !important; }',
       '.vg-whale__canvas:active { cursor: grabbing; }',
       '.vg-page { display: flex; justify-content: center; height: 100%; padding: 48px 24px 72px; overflow-y: auto; }',
@@ -1088,6 +1089,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       const floatRef = React.useRef(null);
+      const bobRef = React.useRef(null);
       const [hidden, setHidden] = React.useState(!state.whale);
 
       React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale) => {
@@ -1095,9 +1097,19 @@ window.__ModuleLoader__.load({
       }), []);
 
       React.useEffect(() => {
-        if (!hidden) return;
         const floating = floatRef.current;
-        if (floating !== null && floating.parentNode !== null) floating.parentNode.removeChild(floating);
+        if (floating === null) return;
+        if (hidden) {
+          floating.style.display = 'none';
+          return;
+        }
+        floating.style.display = '';
+        floating.classList.remove('is-dragging');
+        floating.style.left = '';
+        floating.style.top = '';
+        if (bobRef.current !== null && floating.parentNode !== null) {
+          bobRef.current.appendChild(floating);
+        }
         floatRef.current = null;
       }, [hidden]);
 
@@ -1109,20 +1121,27 @@ window.__ModuleLoader__.load({
         floatRef.current = null;
       }, []);
 
-      const onPointerDown = React.useCallback((event) => {
-        if (event.button !== 0) return;
-        const canvas = event.currentTarget;
-        const rect = canvas.getBoundingClientRect();
-        dragRef.current = {
-          id: event.pointerId,
-          canvas,
-          offsetX: event.clientX - rect.left,
-          offsetY: event.clientY - rect.top,
-          startX: event.clientX,
-          startY: event.clientY,
-          started: false,
+      // Native pointerdown on the canvas: React's synthetic pointer events stop
+      // reaching it once the first drag moves the node out of the React root.
+      React.useEffect(() => {
+        const canvas = canvasRef.current;
+        if (canvas === null) return undefined;
+        const down = (event) => {
+          if (event.button !== 0) return;
+          const rect = canvas.getBoundingClientRect();
+          dragRef.current = {
+            id: event.pointerId,
+            canvas,
+            offsetX: event.clientX - rect.left,
+            offsetY: event.clientY - rect.top,
+            startX: event.clientX,
+            startY: event.clientY,
+            started: false,
+          };
+          if (typeof event.preventDefault === 'function') event.preventDefault();
         };
-        if (typeof event.preventDefault === 'function') event.preventDefault();
+        canvas.addEventListener('pointerdown', down);
+        return () => canvas.removeEventListener('pointerdown', down);
       }, []);
 
       // React's synthetic events stop reaching the canvas once it is moved out of
@@ -1135,7 +1154,6 @@ window.__ModuleLoader__.load({
           if (!drag.started) {
             if (Math.abs(event.clientX - drag.startX) < 3 && Math.abs(event.clientY - drag.startY) < 3) return;
             drag.started = true;
-            canvas.style.transform = 'none';
             canvas.classList.add('is-dragging');
             document.body.appendChild(canvas);
             floatRef.current = canvas;
@@ -1162,15 +1180,16 @@ window.__ModuleLoader__.load({
       }, []);
 
       return h('div', { className: 'vg-whale', 'aria-hidden': true, style: hidden ? { display: 'none' } : undefined },
-        h('div', { className: 'vg-whale__bob' },
-          h('canvas', {
-            ref: canvasRef,
-            className: 'vg-whale__canvas',
-            onPointerDown,
+        h('div', { className: 'vg-whale__bob', ref: bobRef },
+          h('span', {
+            className: 'vg-whale__motion',
             style: {
               transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
             },
-          }),
+          }, h('canvas', {
+            ref: canvasRef,
+            className: 'vg-whale__canvas',
+          })),
         ),
       );
     }
