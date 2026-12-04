@@ -228,9 +228,15 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
-      '.vg-whale { display: flex; justify-content: center; align-items: flex-end; height: 56px; pointer-events: none; }',
-      '.vg-whale__bob { animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
+      '.vg-whale { display: flex; justify-content: flex-end; align-items: flex-end; height: 56px; padding-right: 34px; pointer-events: none; }',
+      '.vg-whale__bob { position: relative; animation: vg-whale-bob 2.8s ease-in-out infinite; will-change: transform; }',
       '.vg-whale__motion { display: inline-block; transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.32, 1.35); }',
+      '.vg-whale__jump { display: inline-block; transform-origin: 50% 88%; }',
+      '.vg-whale__jump.is-jumping { animation: vg-whale-jump 0.96s cubic-bezier(0.3, 0.7, 0.4, 1); }',
+      '@keyframes vg-whale-jump { 0% { transform: translateY(0) rotate(0deg) scale(1); } 32% { transform: translateY(-54px) rotate(-10deg) scale(1.04); } 58% { transform: translateY(-58px) rotate(8deg); } 100% { transform: translateY(0) rotate(0deg); } }',
+      '.vg-whale__splash { position: absolute; left: 50%; bottom: 4px; width: 3px; height: 3px; background: #7aa4ff; opacity: 0; pointer-events: none; }',
+      '.vg-whale__splash.is-jumping { animation: vg-whale-splash 0.7s ease-out forwards; }',
+      '@keyframes vg-whale-splash { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0px), -16px); } }',
       '.vg-whale__canvas { width: 96px; height: auto; image-rendering: pixelated; pointer-events: auto; cursor: grab; filter: drop-shadow(0 0 8px rgba(77, 125, 255, 0.35)); }',
       '.vg-whale__canvas.is-dragging { position: fixed; z-index: 60; margin: 0; transition: none; transform: none !important; }',
       '.vg-whale__canvas:active { cursor: grabbing; }',
@@ -1091,10 +1097,30 @@ window.__ModuleLoader__.load({
       const floatRef = React.useRef(null);
       const bobRef = React.useRef(null);
       const [hidden, setHidden] = React.useState(!state.whale);
+      const [jumping, setJumping] = React.useState(false);
 
       React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale) => {
         setHidden(!showWhale);
       }), []);
+
+      // The orca leap every four seconds, unless the pet is hidden or being dragged.
+      React.useEffect(() => {
+        let stopped = false;
+        let timer = 0;
+        const tick = () => {
+          if (stopped) return;
+          if (!hidden && dragRef.current === null) {
+            setJumping(true);
+            window.setTimeout(() => { if (!stopped) setJumping(false); }, 960);
+          }
+          timer = window.setTimeout(tick, 4000);
+        };
+        timer = window.setTimeout(tick, 2400 + Math.random() * 900);
+        return () => {
+          stopped = true;
+          window.clearTimeout(timer);
+        };
+      }, [hidden]);
 
       React.useEffect(() => {
         const floating = floatRef.current;
@@ -1179,6 +1205,12 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
+      const splashes = [-22, -13, -5, 4, 12, 21].map((dx, index) => h('span', {
+        key: 'splash-' + index,
+        className: 'vg-whale__splash' + (jumping ? ' is-jumping' : ''),
+        style: { '--dx': dx + 'px', animationDelay: (index % 3) * 60 + 'ms' },
+      }));
+
       return h('div', { className: 'vg-whale', 'aria-hidden': true, style: hidden ? { display: 'none' } : undefined },
         h('div', { className: 'vg-whale__bob', ref: bobRef },
           h('span', {
@@ -1186,10 +1218,13 @@ window.__ModuleLoader__.load({
             style: {
               transform: 'translate(' + motion.x + 'px,' + motion.y + 'px) scaleX(' + (motion.flip ? -1 : 1) + ')',
             },
+          }, h('span', {
+            className: 'vg-whale__jump' + (jumping ? ' is-jumping' : ''),
           }, h('canvas', {
             ref: canvasRef,
             className: 'vg-whale__canvas',
-          })),
+          }))),
+          ...splashes,
         ),
       );
     }

@@ -47,20 +47,57 @@
 
       .whale-dock {
         position: absolute;
-        left: 50%;
+        right: 34px;
         bottom: 352px;
-        transform: translateX(-50%);
         height: 56px;
         display: flex;
-        justify-content: center;
+        justify-content: flex-end;
         align-items: flex-end;
         pointer-events: none;
         z-index: 40;
       }
 
       .whale-bob {
+        position: relative;
         animation: whale-bob 2.8s ease-in-out infinite;
         will-change: transform;
+      }
+
+      .whale-jump {
+        display: inline-block;
+        transform-origin: 50% 88%;
+      }
+
+      .whale-jump.is-jumping {
+        animation: whale-jump 0.96s cubic-bezier(0.3, 0.7, 0.4, 1);
+      }
+
+      @keyframes whale-jump {
+        0% { transform: translateY(0) rotate(0deg) scale(1); }
+        32% { transform: translateY(-54px) rotate(-10deg) scale(1.04); }
+        58% { transform: translateY(-58px) rotate(8deg); }
+        100% { transform: translateY(0) rotate(0deg); }
+      }
+
+      .whale-splash {
+        position: absolute;
+        left: 50%;
+        bottom: 4px;
+        width: 3px;
+        height: 3px;
+        background: #7aa4ff;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .whale-splash.is-jumping {
+        animation: whale-splash 0.7s ease-out forwards;
+      }
+
+      @keyframes whale-splash {
+        0% { opacity: 0; transform: translate(0, 0); }
+        20% { opacity: 1; }
+        100% { opacity: 0; transform: translate(var(--dx, 0px), -16px); }
       }
 
       .whale-dock canvas {
@@ -253,10 +290,18 @@
     </div>
 
     <div class="whale-dock" id="whale-dock" aria-hidden="true">
-      <div class="whale-bob">
-        <div class="whale-drag" id="whale-drag">
-          <canvas id="whale" width="40" height="31"></canvas>
+      <div class="whale-bob" id="whale-bob">
+        <div class="whale-jump" id="whale-jump">
+          <div class="whale-drag" id="whale-drag">
+            <canvas id="whale" width="40" height="31"></canvas>
+          </div>
         </div>
+        <span class="whale-splash" style="--dx: -22px"></span>
+        <span class="whale-splash" style="--dx: -13px; animation-delay: 60ms"></span>
+        <span class="whale-splash" style="--dx: -5px; animation-delay: 120ms"></span>
+        <span class="whale-splash" style="--dx: 4px"></span>
+        <span class="whale-splash" style="--dx: 12px; animation-delay: 60ms"></span>
+        <span class="whale-splash" style="--dx: 21px; animation-delay: 120ms"></span>
       </div>
     </div>
 
@@ -936,6 +981,24 @@
           window.setTimeout(step, 2600 + Math.random() * 3400);
         };
         window.setTimeout(step, 1400);
+
+        const whaleJump = document.getElementById('whale-jump');
+        const splashNodes = Array.from(document.querySelectorAll('.whale-splash'));
+        const leap = () => {
+          if (!whaleDrag) {
+            whaleJump.classList.add('is-jumping');
+            splashNodes.forEach((node) => node.classList.remove('is-jumping'));
+            window.requestAnimationFrame(() => {
+              splashNodes.forEach((node) => node.classList.add('is-jumping'));
+            });
+            window.setTimeout(() => {
+              whaleJump.classList.remove('is-jumping');
+              splashNodes.forEach((node) => node.classList.remove('is-jumping'));
+            }, 960);
+          }
+          window.setTimeout(leap, 4000);
+        };
+        window.setTimeout(leap, 2600);
 
         let whaleDrag = null;
         whaleCanvas.addEventListener('pointerdown', (event) => {
