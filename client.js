@@ -1221,7 +1221,7 @@ window.__ModuleLoader__.load({
     // dsh-client-ui-brand-official home whale, played over the whole window.
     const LEAP_ATLAS = { width: 192, height: 108, columns: 12, frames: 137 };
     const LEAP_DURATION = 3400;
-    const LEAP_COLOR = { r: 138, g: 112, b: 196 };
+    const LEAP_COLOR = { r: 108, g: 86, b: 158 };
     let leapPixels = null;
     let leapLoading = null;
 
@@ -1304,11 +1304,11 @@ window.__ModuleLoader__.load({
               const offset = ((offsetY + y) * stride + offsetX + x) * 4;
               const alpha = pixels[offset + 1] / 255;
               const target = (y * LEAP_ATLAS.width + x) * 4;
-              const shade = 0.68 + 0.32 * (pixels[offset] / 255);
+              const shade = 0.58 + 0.42 * (pixels[offset] / 255);
               out[target] = Math.round(LEAP_COLOR.r * shade);
               out[target + 1] = Math.round(LEAP_COLOR.g * shade);
               out[target + 2] = Math.round(LEAP_COLOR.b * shade);
-              out[target + 3] = Math.round(alpha * fade * 0.82 * 255);
+              out[target + 3] = Math.round(alpha * fade * 0.58 * 255);
             }
           }
           tmpContext.putImageData(frameImage, 0, 0);
