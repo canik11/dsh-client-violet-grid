@@ -1,69 +1,47 @@
-# 暗紫数码方格 / Violet Grid
+# Violet Grid / 暗紫数码方格
 
-一个独立的 DSH 客户端主题插件。暗紫色底色 + 由「小方格」和「十六进制字符」
-混合而成的背景；两者的比例在插件详情页用滑杆调节，默认五五开。
+DSH 客户端主题插件：暗紫底色 + 「小方格」与「十六进制字符」混合的 Canvas 数字网格背景，附带一只可拖动的像素小鲸鱼桌宠。
 
-## 效果
+A DeepSeek Harness client theme: a deep-violet canvas grid mixing small squares with hex glyphs, plus a draggable pixel-whale desk pet.
 
-- 暗紫渐变底 + 紫色雾光，无图片、无网络请求。
-- 网格由 24px 单元组成：每个单元按比例画一个小方块或一个字符，字符尺寸接近格子大小。
-- 背景持续流动：每一列以不同速度向下滚动（数码雨），叠加雾云漂移、整体呼吸和一条斜向扫描带；
-  详情页第二根滑杆控制整体流动速度（25%–200%，默认 100%）。
-- 鼠标移动时，指针附近的单元会沿径向被推开（中间让空、边缘堆叠），因为按绘制位置计算，
-  下落的列不会把洞拉歪，挤开始终是圆形；鼠标移开后单元自动回到原位。
-- 有会话正在执行（回答生成 / 工具运行）时，背景切换到「忙碌模式」，并把思考强度只叠加到
-  下落速度上：off×2、low×3、medium×3.5、high×4、max×5；其余流动保持原速，空闲后恢复。
-- 主题同时重映射 DSH 的颜色变量：侧边栏、输入框、菜单、代码块都跟随暗紫。
-- 输入框上方有一只像素小鲸鱼桌宠（素材由用户提供）：空闲时趴着睡觉，agent 工作时
-  切换成「用电脑打字」的形象；会随机跳一下、左右跑一小段，也可以按住它拖到窗口里的
-  任意位置；纯装饰，不占用输入框的操作。
-- 桌宠图片以 base64 内嵌在 `client.js` 里（32px 素材放大约 3 倍显示），不依赖任何
-  Host 资源路由，换素材后需要重新跑 `scripts/embed-whale.py`。
-
-## 安装与启用
-
-本插件是一个标准 DSH bundle。开发环境里使用：
+## 安装
 
 ```text
-plugin_manager install_bundle(target: D:\\dsh\\WorkSpace\\dsh-client-violet-grid)
+dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 ```
 
-安装后，在「插件」页找到「暗紫数码方格」，打开详情页即可调整比例滑杆。
-禁用插件会立刻移除背景与主题覆盖，恢复 DSH 原来的主题。
+也可以从市场安装：`dshmarket` → 主题 Tab / 插件页搜索「暗紫数码方格」。
 
-> 本插件不会修改 DSH 的主题设置。修改 `client.js` 之后需要重启 DSH（或在插件页禁用再启用
-> 本插件）才会加载新代码；只改主题设置不需要重启。
+## 功能
 
-## 调整比例与速度
-
-详情页第一根滑杆调比例：`0%` = 全字符，`100%` = 全方格，默认 `50%`。
-第二根滑杆调默认流动速度：`25%`–`200%`，默认 `100%`。
-
-设置存放在浏览器 `localStorage` 的 `dsh.violet-grid.v1` 键中。
-
-## 本地预览
-
-直接用浏览器打开 [`preview/index.html`](preview/index.html)，拖动滑杆即可看到与插件
-一致的绘制效果，把鼠标移到画面上可以看到「挤开」效果（预览页不依赖 DSH，也不读写
-任何 DSH 数据）。勾选「模拟 agent 忙碌时的背景」并选择思考强度可以预览忙碌模式；
-鲸鱼可以用鼠标按住拖到任意位置；加 `?push=720,420` 可以模拟指针停在某个坐标，
-加 `?t=3` 可以跳到动画的第 3 秒，加 `?speed=150`、`?effort=high` 可以预设滑杆，
-加 `?whale=work` / `?whale=sleep` 可以固定桌宠形象，方便截图。
+- **主题背景**：纯 Canvas 绘制，无图片、无网络请求；方格与字符比例、流动速度各有滑杆，默认 50% / 100%，设置存 `localStorage`（`dsh.violet-grid.v1`）。
+- **忙闲联动**：会话正在执行任务时背景切到「忙碌模式」，下坠速度按思考强度（off×2 / low×3 / medium×3.5 / high×4 / max×5）加速，空闲后恢复。
+- **鼠标挤开**：指针附近的单元沿径向被推开，移开后自动回弹。
+- **像素小鲸鱼**：停在输入框右上角，空闲趴着睡、agent 工作时换成打字形象，会随机跳动、左右小跑，可按住拖到窗口任意位置；`appearance` 里可以关掉。
+- **侧边栏入口**：侧边栏「Violet Grid」面板与插件详情页里都有比例 / 速度 / 透明 / 桌宠开关和重置按钮。
 
 ## 文件分工
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.js` | Host 侧入口，注册 `/plugins/dsh-client-violet-grid/assets/*` 静态资源路由（桌宠图片） |
+| `index.js` | Host 侧入口，注册 `/plugins/dsh-client-violet-grid/assets/*` 静态资源路由 |
 | `client.js` | 主题的全部逻辑：颜色变量、Canvas 背景、滑杆面板、鲸鱼桌宠 |
-| `assets/` | 桌宠的像素素材（`whale-work.png`、`whale-sleep.png`） |
+| `assets/` | 桌宠贴图（`whale-work.png`、`whale-sleep.png`）与动画图集 |
 | `cordis.patch.yml` | 把本 bundle 注册进 DSH 的配置补丁 |
-| `locale/*.json` | 插件列表里的标题和描述 |
-| `docs/DETAIL.md` | 插件详情页说明 |
-| `preview/index.html` | 独立预览页 |
+| `locale/*.json` | 插件列表里的标题与描述 |
+| `docs/DETAIL.md` | 插件详情页用的一行图片文档 |
+| `docs/preview.svg` | 详情页展示图（640×300，内嵌桌宠贴图） |
+| `preview/index.html` | 独立预览页（不依赖 DSH） |
+| `screenshots.json` | 市场详情页截图声明 |
+
+## 本地预览
+
+用浏览器直接打开 [`preview/index.html`](preview/index.html)，拖动滑杆即可看到与插件一致的绘制效果；鼠标移到画面上能看到「挤开」效果。勾选「模拟 agent 忙碌」并选择思考强度可以预览忙碌模式；鲸鱼可以用鼠标按住拖到任意位置。
 
 ## 设计来源
 
-背景的绘制思路参考了开源项目 `obsidian-prism` 的字符场与 `quiz-lab` 里的
-2D Canvas 移植实现，但本插件的绘制方式、配色、方格与字符的混合规则、
-设置面板和 DSH 主题变量映射都是独立编写的。
+背景的绘制思路参考了开源项目 `obsidian-prism` 的字符场与 `quiz-lab` 里的 2D Canvas 移植实现，但本插件的绘制方式、配色、方格与字符的混合规则、设置面板和 DSH 主题变量映射都是独立编写的。
+
+## License
+
+MIT
