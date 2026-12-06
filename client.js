@@ -278,6 +278,11 @@ window.__ModuleLoader__.load({
     ].join('\n');
 
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+    // Each ripple is a train of concentric wavefronts, not one ring: every
+    // spawn draws RIPPLE_RINGS rings spaced RIPPLE_RING_GAP apart behind the
+    // head, so a source reads as "a stone dropped in water".
+    const RIPPLE_RINGS = 3;
+    const RIPPLE_RING_GAP = 68;
 
     /* ------------------------------------------------------------------ */
     /* palette: every colour below is derived from one background colour  */
@@ -775,7 +780,7 @@ window.__ModuleLoader__.load({
             life: 2.4 + hash2(seed, 17, 23) * 1.6,
             strength: 0.55 + hash2(seed, 19, 29) * 0.45,
           });
-          this.nextRippleAt = st + 2.4 + hash2(seed, 23, 31) * 2.6;
+          this.nextRippleAt = st + 3.4 + hash2(seed, 23, 31) * 3.2;
         }
         return ripples;
       }
@@ -901,13 +906,21 @@ window.__ModuleLoader__.load({
           for (let rippleIndex = 0; rippleIndex < ripples.length; rippleIndex += 1) {
             const ripple = ripples[rippleIndex];
             const progress = clamp((st - ripple.born) / ripple.life, 0, 1);
-            const radius = this.ringRadius(ripple, st);
-            const ringWidth = 16 + progress * 30;
+            const head = this.ringRadius(ripple, st);
             const dx = cell.x - ripple.x;
             const dy = baseY - ripple.y;
-            const beat = Math.exp(-Math.pow((Math.sqrt(dx * dx + dy * dy) - radius) / ringWidth, 2));
-            const strength = beat * ripple.strength * (1 - progress);
-            if (strength > band) band = strength;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const ringWidth = 16 + progress * 30;
+            // The head leads; the trailing rings sit behind it at a fixed gap,
+            // dimmer with each step, so the source reads as a train of waves.
+            for (let ring = 0; ring < RIPPLE_RINGS; ring += 1) {
+              const radius = head - ring * RIPPLE_RING_GAP;
+              if (radius <= 0) break;
+              if (Math.abs(distance - radius) > ringWidth * 2.5) continue;
+              const beat = Math.exp(-Math.pow((distance - radius) / ringWidth, 2));
+              const strength = beat * ripple.strength * (1 - progress) * (1 - ring * 0.24);
+              if (strength > band) band = strength;
+            }
           }
           // glyphs flash brighter for a moment whenever their character changes
           // (0.65/s rather than the old 0.9/s: a gentler churn, not halved)
@@ -999,14 +1012,18 @@ window.__ModuleLoader__.load({
           const ripple = ripples[index];
           const progress = clamp((st - ripple.born) / ripple.life, 0, 1);
           if (progress <= 0 || progress >= 1) continue;
-          const radius = this.ringRadius(ripple, st);
-          if (radius < 1) continue;
+          const head = this.ringRadius(ripple, st);
           const fade = (1 - progress) * (1 - progress) * ripple.strength;
-          context.strokeStyle = palette.haze(0.05 + 0.34 * fade, 74);
-          context.lineWidth = 1.2 + (1 - progress) * 1.9;
-          context.beginPath();
-          context.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
-          context.stroke();
+          for (let ring = 0; ring < RIPPLE_RINGS; ring += 1) {
+            const radius = head - ring * RIPPLE_RING_GAP;
+            if (radius < 1) break;
+            const ringFade = fade * (1 - ring * 0.24);
+            context.strokeStyle = palette.haze(0.05 + 0.34 * ringFade, 74);
+            context.lineWidth = (1.2 + (1 - progress) * 1.9) * (1 - ring * 0.16);
+            context.beginPath();
+            context.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
+            context.stroke();
+          }
         }
 
         /* soft glow that follows the cursor */
