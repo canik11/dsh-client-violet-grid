@@ -56,6 +56,35 @@ window.__ModuleLoader__.load({
       return 'panel.glyph' + id.charAt(0).toUpperCase() + id.slice(1);
     }
 
+    // Type treatments for the stamps. Every entry is a full CSS font shorthand
+    // with a fallback chain, so a missing family degrades instead of blanking.
+    // Sizes stay near 20px so a glyph fits the 32px sprite box.
+    const DEFAULT_FONT = 'mono';
+    const FONT_STYLES = [
+      { id: 'mono', font: '600 20px "Cascadia Code", "Consolas", "MS Gothic", "Segoe UI Symbol", monospace' },
+      { id: 'italic', font: 'italic 600 20px "Cascadia Code", "Consolas", "MS Gothic", "Segoe UI Symbol", monospace' },
+      { id: 'script', font: '600 20px "Segoe Script", "Ink Free", "Brush Script MT", cursive' },
+      { id: 'flourish', font: 'italic 600 22px "Gabriola", "Palatino Linotype", Georgia, serif' },
+      { id: 'black', font: '900 19px "Arial Black", "Haettenschweiler", Impact, sans-serif' },
+      { id: 'impact', font: '400 21px Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif' },
+      { id: 'serif', font: '600 20px Georgia, "Palatino Linotype", "Times New Roman", serif' },
+      { id: 'comic', font: '700 20px "Comic Sans MS", "Segoe Print", cursive' },
+      { id: 'kai', font: '600 21px "KaiTi", "STKaiti", "Kaiti SC", "SimSun", serif' },
+      { id: 'xingkai', font: '600 22px "STXingkai", "KaiTi", "Segoe Script", cursive' },
+    ];
+    const FONT_IDS = FONT_STYLES.map((style) => style.id);
+
+    function fontById(id) {
+      for (let index = 0; index < FONT_STYLES.length; index += 1) {
+        if (FONT_STYLES[index].id === id) return FONT_STYLES[index].font;
+      }
+      return FONT_STYLES[0].font;
+    }
+
+    function fontLabelKey(id) {
+      return 'panel.font' + id.charAt(0).toUpperCase() + id.slice(1);
+    }
+
     // Live "the agent is running" signal. BusyBridge publishes it from the
     // session status hook; every backdrop renderer consumes it each frame.
     const busy = { running: false };
@@ -121,6 +150,18 @@ window.__ModuleLoader__.load({
         'panel.glyphKatakana': '片假名',
         'panel.glyphSymbols': '符号',
         'panel.glyphBraille': '盲文',
+        'panel.fontStyle': '字体样式',
+        'panel.fontStyleAria': '背景字符的字体样式',
+        'panel.fontMono': '数码等宽',
+        'panel.fontItalic': '斜体',
+        'panel.fontScript': '手写体',
+        'panel.fontFlourish': '花体',
+        'panel.fontBlack': '极粗黑体',
+        'panel.fontImpact': '窄体冲击',
+        'panel.fontSerif': '衬线',
+        'panel.fontComic': '圆润手账',
+        'panel.fontKai': '楷体',
+        'panel.fontXingkai': '行楷书法',
       },
       en: {
         'panel.title': 'Violet Grid',
@@ -149,6 +190,18 @@ window.__ModuleLoader__.load({
         'panel.glyphKatakana': 'Katakana',
         'panel.glyphSymbols': 'Symbols',
         'panel.glyphBraille': 'Braille',
+        'panel.fontStyle': 'Typeface',
+        'panel.fontStyleAria': 'Typeface for the backdrop glyphs',
+        'panel.fontMono': 'Digital mono',
+        'panel.fontItalic': 'Italic',
+        'panel.fontScript': 'Script',
+        'panel.fontFlourish': 'Flourish',
+        'panel.fontBlack': 'Heavy black',
+        'panel.fontImpact': 'Impact',
+        'panel.fontSerif': 'Serif',
+        'panel.fontComic': 'Handwritten round',
+        'panel.fontKai': 'Kai',
+        'panel.fontXingkai': 'Xingkai brush',
       },
     };
 
@@ -468,6 +521,7 @@ window.__ModuleLoader__.load({
         const boostValue = parsed === null ? NaN : Number(parsed.boost);
         const fpsValue = parsed === null ? NaN : Number(parsed.fps);
         const glyphsValue = parsed === null ? '' : String(parsed.glyphs || '');
+        const fontValue = parsed === null ? '' : String(parsed.font || '');
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
@@ -476,9 +530,10 @@ window.__ModuleLoader__.load({
           boost: Number.isFinite(boostValue) ? clamp(Math.round(boostValue * 10) / 10, MIN_BOOST, MAX_BOOST) : DEFAULT_BOOST,
           fps: Number.isFinite(fpsValue) ? clamp(Math.round(fpsValue), MIN_FPS, MAX_FPS) : DEFAULT_FPS,
           glyphs: GLYPH_IDS.indexOf(glyphsValue) >= 0 ? glyphsValue : DEFAULT_GLYPHS,
+          font: FONT_IDS.indexOf(fontValue) >= 0 ? fontValue : DEFAULT_FONT,
         };
       } catch (error) {
-        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS, glyphs: DEFAULT_GLYPHS };
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS, glyphs: DEFAULT_GLYPHS, font: DEFAULT_FONT };
       }
     }
 
@@ -491,6 +546,7 @@ window.__ModuleLoader__.load({
       boost: initial.boost,
       fps: initial.fps,
       glyphs: initial.glyphs,
+      font: initial.font,
     };
     const listeners = new Set();
 
@@ -509,6 +565,7 @@ window.__ModuleLoader__.load({
           boost: state.boost,
           fps: state.fps,
           glyphs: state.glyphs,
+          font: state.font,
         }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
@@ -518,7 +575,7 @@ window.__ModuleLoader__.load({
     function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps, state.glyphs);
+          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps, state.glyphs, state.font);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
@@ -581,6 +638,14 @@ window.__ModuleLoader__.load({
       emit();
     }
 
+    function setFont(next) {
+      const font = String(next || '');
+      if (FONT_IDS.indexOf(font) < 0 || font === state.font) return;
+      state.font = font;
+      persist();
+      emit();
+    }
+
     /* ------------------------------------------------------------------ */
     /* field maths                                                         */
     /* ------------------------------------------------------------------ */
@@ -588,8 +653,6 @@ window.__ModuleLoader__.load({
     const CELL = 24;
     const TAU = Math.PI * 2;
     const SPRITE = 32;
-    // Widened fallback chain so katakana and braille have a family to land in.
-    const SPRITE_FONT = '600 20px "Cascadia Code", "Consolas", "MS Gothic", "Yu Gothic UI", "Segoe UI Symbol", monospace';
     const SQ_INK = 'rgb(148, 110, 216)';
     const SQ_HOT = 'rgb(214, 190, 255)';
     // 30 fps used to be the fixed cadence; the panel now picks the frame rate.
@@ -627,12 +690,12 @@ window.__ModuleLoader__.load({
         + noise2(x * 4.37 + 11.71, y * 4.37 + 5.93) * 0.15;
     }
 
-    function makeGlyphSprite(glyph, fill) {
+    function makeGlyphSprite(glyph, fill, font) {
       const canvas = document.createElement('canvas');
       canvas.width = SPRITE;
       canvas.height = SPRITE;
       const context = canvas.getContext('2d');
-      context.font = SPRITE_FONT;
+      context.font = font;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.fillStyle = fill;
@@ -640,12 +703,12 @@ window.__ModuleLoader__.load({
       return canvas;
     }
 
-    function buildGlyphAtlas(palette, glyphs) {
+    function buildGlyphAtlas(palette, glyphs, font) {
       const atlas = { base: [], hot: [] };
       for (let index = 0; index < glyphs.length; index += 1) {
         const glyph = glyphs.charAt(index);
-        atlas.base.push(makeGlyphSprite(glyph, palette.ink));
-        atlas.hot.push(makeGlyphSprite(glyph, palette.hot));
+        atlas.base.push(makeGlyphSprite(glyph, palette.ink, font));
+        atlas.hot.push(makeGlyphSprite(glyph, palette.hot, font));
       }
       return atlas;
     }
@@ -674,7 +737,8 @@ window.__ModuleLoader__.load({
         this.cells = [];
         this.palette = makePalette(state.color);
         this.glyphs = glyphSetById(state.glyphs).glyphs;
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs);
+        this.font = fontById(state.font);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
         this.ratio = state.ratio;
         this.setFrameRate(state.fps);
         this.pointer = { x: -9999, y: -9999, active: false };
@@ -729,7 +793,7 @@ window.__ModuleLoader__.load({
 
       setColor(color) {
         this.palette = makePalette(color);
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
         if (this.reduced) this.draw(performance.now());
       }
 
@@ -737,10 +801,18 @@ window.__ModuleLoader__.load({
         const glyphs = glyphSetById(id).glyphs;
         if (glyphs === this.glyphs) return;
         this.glyphs = glyphs;
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
         // Cell indices point into the atlas, so the field is reassigned with the
         // new glyph count; the spawn/fall state is derived per frame anyway.
         if (this.width >= 2 && this.height >= 2) this.buildCells();
+        if (this.reduced) this.draw(performance.now());
+      }
+
+      setFont(id) {
+        const font = fontById(id);
+        if (font === this.font) return;
+        this.font = font;
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
         if (this.reduced) this.draw(performance.now());
       }
 
@@ -1132,6 +1204,7 @@ window.__ModuleLoader__.load({
         this.unsubscribe = subscribe(() => {
           this.renderer.ratio = state.ratio;
           this.renderer.setGlyphs(state.glyphs);
+          this.renderer.setFont(state.font);
           this.renderer.setColor(state.color);
           this.renderer.setFrameRate(state.fps);
           if (this.renderer.reduced) this.renderer.draw(performance.now());
@@ -1571,7 +1644,8 @@ window.__ModuleLoader__.load({
       const [boost, setLocalBoost] = React.useState(state.boost);
       const [fps, setLocalFps] = React.useState(state.fps);
       const [glyphSet, setLocalGlyphSet] = React.useState(state.glyphs);
-      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps, nextGlyphs) => {
+      const [fontStyle, setLocalFontStyle] = React.useState(state.font);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps, nextGlyphs, nextFont) => {
         setLocalRatio(nextRatio);
         setLocalSpeed(nextSpeed);
         setLocalColor(nextColor);
@@ -1579,6 +1653,7 @@ window.__ModuleLoader__.load({
         setLocalBoost(nextBoost);
         setLocalFps(nextFps);
         setLocalGlyphSet(nextGlyphs);
+        setLocalFontStyle(nextFont);
       }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
@@ -1686,6 +1761,19 @@ window.__ModuleLoader__.load({
             value: set.id,
           }, translate(glyphLabelKey(set.id))))),
         ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--font', key: 'font-row' }, [
+          h('span', { className: 'vg-panel__tag', key: 'font-left' }, translate('panel.fontStyle')),
+          h('select', {
+            key: 'font-select',
+            className: 'vg-panel__select',
+            value: fontStyle,
+            'aria-label': translate('panel.fontStyleAria'),
+            onChange: (event) => setFont(event.target.value),
+          }, FONT_STYLES.map((style) => h('option', {
+            key: style.id,
+            value: style.id,
+          }, translate(fontLabelKey(style.id))))),
+        ]),
         h('div', { className: 'vg-panel__row vg-panel__row--toggle', key: 'whale-row' }, [
           h('input', {
             key: 'whale-toggle',
@@ -1709,6 +1797,7 @@ window.__ModuleLoader__.load({
               setBoost(DEFAULT_BOOST);
               setFps(DEFAULT_FPS);
               setGlyphs(DEFAULT_GLYPHS);
+              setFont(DEFAULT_FONT);
             },
           }, translate('panel.reset')),
         ]),
