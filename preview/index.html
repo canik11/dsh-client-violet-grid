@@ -317,6 +317,14 @@
         <span>速度 <strong id="speed-label">100%</strong></span>
         <input id="speed" type="range" min="25" max="200" step="5" value="100" />
       </div>
+      <div class="ratio-row" id="boost-row">
+        <span>执行倍数 <strong id="boost-label">×1.0</strong></span>
+        <input id="boost" type="range" min="0" max="2" step="0.1" value="1" />
+      </div>
+      <div class="ratio-row" id="fps-row">
+        <span>帧率 <strong id="fps-label">30 fps</strong></span>
+        <input id="fps" type="range" min="5" max="60" step="5" value="30" />
+      </div>
       <div class="ratio-row" id="color-row">
         <span>背景色 <strong id="color-label">#0B0614</strong></span>
         <input id="color" type="color" value="#0b0614" />
@@ -350,7 +358,7 @@
           </select>
         </label>
       </div>
-      <div class="footnote">左边是方格，右边是字符，默认五五开。速度滑杆控制默认流动速度。</div>
+      <div class="footnote">左边是方格，右边是字符，默认五五开。速度滑杆控制流动速度；执行倍数只在模拟忙碌时生效；帧率越低越省电。</div>
     </div>
 
     <script>
@@ -359,7 +367,8 @@
 
         const GLYPHS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ<>/\\|=+-*:#';
         const CELL = 24;
-        const FRAME_MS = 33;
+        const DEFAULT_FPS = 30;
+        const DEFAULT_BOOST = 1;
         const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
         const DEFAULT_COLOR = '#0b0614';
 
@@ -374,6 +383,10 @@
         const glyphLabel = document.getElementById('glyph-label');
         const speedInput = document.getElementById('speed');
         const speedLabel = document.getElementById('speed-label');
+        const boostInput = document.getElementById('boost');
+        const boostLabel = document.getElementById('boost-label');
+        const fpsInput = document.getElementById('fps');
+        const fpsLabel = document.getElementById('fps-label');
         const colorInput = document.getElementById('color');
         const colorLabel = document.getElementById('color-label');
         const swatchButtons = Array.from(document.querySelectorAll('.swatch'));
@@ -505,6 +518,9 @@
             }
             this.ratio = 50;
             this.speed = 100;
+            this.boost = DEFAULT_BOOST;
+            this.fps = DEFAULT_FPS;
+            this.frameMs = Math.max(1, Math.round(1000 / DEFAULT_FPS) - 2);
             this.effort = 'default';
             this.busy = false;
             this.pointer = { x: -9999, y: -9999, active: false };
@@ -533,7 +549,7 @@
 
           get effortScale() {
             if (!this.busy) return 1;
-            return EFFORT_FACTOR[this.effort] ?? 3;
+            return (EFFORT_FACTOR[this.effort] ?? 3) * this.boost;
           }
 
           setColor(color) {
@@ -570,7 +586,7 @@
             window.addEventListener('pointerdown', this.onPointerDown, { passive: true });
             const loop = (now) => {
               this.raf = window.requestAnimationFrame(loop);
-              if (now - this.lastFrameTime < FRAME_MS) return;
+              if (now - this.lastFrameTime < this.frameMs) return;
               this.lastFrameTime = now;
               this.resize();
               this.draw(now);
@@ -849,6 +865,27 @@
           renderSpeed();
         });
 
+        function renderBoost() {
+          boostInput.value = String(field.boost);
+          boostLabel.textContent = '×' + field.boost.toFixed(1);
+        }
+
+        function renderFps() {
+          fpsInput.value = String(field.fps);
+          fpsLabel.textContent = field.fps + ' fps';
+        }
+
+        boostInput.addEventListener('input', () => {
+          field.boost = Number(boostInput.value);
+          renderBoost();
+        });
+
+        fpsInput.addEventListener('input', () => {
+          field.fps = Number(fpsInput.value);
+          field.frameMs = Math.max(1, Math.round(1000 / field.fps) - 2);
+          renderFps();
+        });
+
         effortInput.addEventListener('change', () => {
           field.effort = effortInput.value;
         });
@@ -900,6 +937,19 @@
           field.effort = effortParam;
         }
         effortInput.value = field.effort;
+
+        // dev helper: ?fps=15 and ?boost=0.5 preset the frame rate and the running multiplier
+        const fpsParam = params.get('fps');
+        if (fpsParam !== null && Number.isFinite(Number(fpsParam))) {
+          field.fps = clamp(Math.round(Number(fpsParam)), 5, 60);
+          field.frameMs = Math.max(1, Math.round(1000 / field.fps) - 2);
+        }
+        const boostParam = params.get('boost');
+        if (boostParam !== null && Number.isFinite(Number(boostParam))) {
+          field.boost = clamp(Math.round(Number(boostParam) * 10) / 10, 0, 2);
+        }
+        renderBoost();
+        renderFps();
 
         // dev helper: ?color=2a1140 picks the background colour
         const colorParam = params.get('color');

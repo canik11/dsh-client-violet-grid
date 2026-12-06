@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Violet Grid",
-    "description": "Deep-violet digital theme mixing small squares with hex glyphs that stream downward and part around the pointer; sliders set the mix and flow speed.",
+    "description": "Deep-violet digital theme mixing small squares with hex glyphs that stream downward and part around the pointer; sliders set the mix, flow speed, frame rate and the running multiplier.",
     "detail": "docs/DETAIL.md"
   }
 }

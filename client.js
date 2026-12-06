@@ -24,7 +24,14 @@ window.__ModuleLoader__.load({
     const MIN_SPEED = 25;
     const MAX_SPEED = 200;
     const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+    const DEFAULT_BOOST = 1;
+    const MIN_BOOST = 0;
+    const MAX_BOOST = 2;
+    const DEFAULT_FPS = 30;
+    const MIN_FPS = 5;
+    const MAX_FPS = 60;
     // How much the field speeds up while the agent is thinking, per effort level.
+    // It is scaled by the running multiplier the user picks in the panel.
     const EFFORT_FACTOR = { off: 2, low: 3, medium: 3.5, high: 4, max: 5 };
 
     // Live "the agent is running" signal. BusyBridge publishes it from the
@@ -79,8 +86,12 @@ window.__ModuleLoader__.load({
         'panel.nav': '暗紫数码方格',
         'panel.whale': '显示鲸鱼桌宠',
         'panel.whaleAria': '在输入框上方显示鲸鱼桌宠',
-        'panel.hint': '改动即时生效，并保存在本机浏览器里。忙碌时按思考强度再加速（off×2、low×3、high×4、max×5）。',
-        'panel.reset': '恢复五五开',
+        'panel.hint': '改动即时生效，并保存在本机浏览器里。执行任务时的实际加速 = 执行倍数 × 思考强度系数（off×0.6、low×0.9、medium×1、high×1.2、max×1.5）。帧率越高越流畅也越费电。',
+        'panel.reset': '恢复默认',
+        'panel.boost': '执行倍数',
+        'panel.boostAria': '执行任务时的加速倍数',
+        'panel.fps': '帧率',
+        'panel.fpsAria': '背景动画帧率',
       },
       en: {
         'panel.title': 'Violet Grid',
@@ -96,8 +107,12 @@ window.__ModuleLoader__.load({
         'panel.nav': 'Violet Grid',
         'panel.whale': 'Show whale desk pet',
         'panel.whaleAria': 'Show the whale above the composer',
-        'panel.hint': 'Changes apply immediately and are saved in this browser. Busy sessions accelerate by reasoning effort (off×2, low×3, high×4, max×5).',
-        'panel.reset': 'Reset to 50/50',
+        'panel.hint': 'Changes apply immediately and are saved in this browser. While a task runs the field adds the running multiplier on top of a reasoning-effort factor (off×0.6, low×0.9, medium×1, high×1.2, max×1.5). Higher frame rates look smoother and cost more power.',
+        'panel.reset': 'Reset',
+        'panel.boost': 'Running multiplier',
+        'panel.boostAria': 'Extra acceleration while a task is running',
+        'panel.fps': 'Frame rate',
+        'panel.fpsAria': 'Backdrop animation frame rate',
       },
     };
 
@@ -212,6 +227,7 @@ window.__ModuleLoader__.load({
       '.vg-panel__tag { flex: none; min-width: 66px; font-family: "Cascadia Code", "Consolas", monospace; font-size: 12px; color: var(--dsw-alias-label-secondary, #ac9ccb); }',
       '.vg-panel__tag + .vg-panel__tag { text-align: right; }',
       '.vg-panel__range { flex: 1 1 auto; accent-color: #7f55e8; height: 4px; cursor: pointer; }',
+      '.vg-panel__tag--wide { min-width: 108px; }',
       '.vg-panel__range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #6a41d8, #a684ff); }',
       '.vg-panel__range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 2px solid #a684ff; border-radius: 50%; background: #18102a; box-shadow: 0 0 10px rgba(127, 85, 232, 0.7); }',
       '.vg-panel__range::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #6a41d8, #a684ff); }',
@@ -401,19 +417,30 @@ window.__ModuleLoader__.load({
         const speed = parsed === null ? NaN : Number(parsed.speed);
         const color = parsed === null ? '' : String(parsed.color || '');
         const whale = parsed === null || parsed.whale !== false;
+        const boostValue = parsed === null ? NaN : Number(parsed.boost);
+        const fpsValue = parsed === null ? NaN : Number(parsed.fps);
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
           color: /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : (color === 'transparent' ? 'transparent' : DEFAULT_COLOR),
           whale,
+          boost: Number.isFinite(boostValue) ? clamp(Math.round(boostValue * 10) / 10, MIN_BOOST, MAX_BOOST) : DEFAULT_BOOST,
+          fps: Number.isFinite(fpsValue) ? clamp(Math.round(fpsValue), MIN_FPS, MAX_FPS) : DEFAULT_FPS,
         };
       } catch (error) {
-        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true };
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS };
       }
     }
 
     const initial = readSettings();
-    const state = { ratio: initial.ratio, speed: initial.speed, color: initial.color, whale: initial.whale };
+    const state = {
+      ratio: initial.ratio,
+      speed: initial.speed,
+      color: initial.color,
+      whale: initial.whale,
+      boost: initial.boost,
+      fps: initial.fps,
+    };
     const listeners = new Set();
 
     function subscribe(listener) {
@@ -428,6 +455,8 @@ window.__ModuleLoader__.load({
           speed: state.speed,
           color: state.color,
           whale: state.whale,
+          boost: state.boost,
+          fps: state.fps,
         }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
@@ -437,7 +466,7 @@ window.__ModuleLoader__.load({
     function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio, state.speed, state.color, state.whale);
+          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
@@ -476,6 +505,22 @@ window.__ModuleLoader__.load({
       emit();
     }
 
+    function setBoost(next) {
+      const boost = clamp(Math.round(Number(next) * 10) / 10, MIN_BOOST, MAX_BOOST);
+      if (!Number.isFinite(boost) || boost === state.boost) return;
+      state.boost = boost;
+      persist();
+      emit();
+    }
+
+    function setFps(next) {
+      const fps = clamp(Math.round(Number(next)), MIN_FPS, MAX_FPS);
+      if (!Number.isFinite(fps) || fps === state.fps) return;
+      state.fps = fps;
+      persist();
+      emit();
+    }
+
     /* ------------------------------------------------------------------ */
     /* field maths                                                         */
     /* ------------------------------------------------------------------ */
@@ -487,8 +532,8 @@ window.__ModuleLoader__.load({
     const SPRITE_FONT = '600 20px "Cascadia Code", "Consolas", "SFMono-Regular", monospace';
     const SQ_INK = 'rgb(148, 110, 216)';
     const SQ_HOT = 'rgb(214, 190, 255)';
-    // 30 fps is enough for a slow field and keeps the main thread quiet.
-    const FRAME_MS = 33;
+    // 30 fps used to be the fixed cadence; the panel now picks the frame rate.
+    const FRAME_MS_DEFAULT = 33;
     // radius (px) inside which the pointer pushes cells away from itself
     const PUSH_RADIUS = 85;
     const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
@@ -570,6 +615,7 @@ window.__ModuleLoader__.load({
         this.palette = makePalette(state.color);
         this.atlas = buildGlyphAtlas(this.palette);
         this.ratio = state.ratio;
+        this.setFrameRate(state.fps);
         this.pointer = { x: -9999, y: -9999, active: false };
         this.trail = [];
         this.particles = [];
@@ -619,6 +665,11 @@ window.__ModuleLoader__.load({
         this.palette = makePalette(color);
         this.atlas = buildGlyphAtlas(this.palette);
         if (this.reduced) this.draw(performance.now());
+      }
+
+      setFrameRate(fps) {
+        // -2 ms slack so a 60 Hz display can still hit 60 fps.
+        this.frameMs = Math.max(1, Math.round(1000 / fps) - 2);
       }
 
       resize() {
@@ -686,7 +737,7 @@ window.__ModuleLoader__.load({
       }
 
       frame(now) {
-        if (now - this.lastFrameTime >= FRAME_MS) {
+        if (now - this.lastFrameTime >= this.frameMs) {
           this.lastFrameTime = now;
           this.draw(now);
         }
@@ -703,7 +754,7 @@ window.__ModuleLoader__.load({
         context.globalAlpha = 1;
         const t = (now - this.startedAt) / 1000;
         const busyRunning = busy.running;
-        const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 3) : 1;
+        const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 3) * state.boost : 1;
         const st = t * (state.speed / 100);
         const squareChance = this.ratio / 100;
         const palette = this.palette;
@@ -932,9 +983,12 @@ window.__ModuleLoader__.load({
         this.renderer = new Renderer(this.canvas);
         this.mounted = false;
 
+        this.renderer.setFrameRate(state.fps);
         this.unsubscribe = subscribe(() => {
           this.renderer.ratio = state.ratio;
           this.renderer.setColor(state.color);
+          this.renderer.setFrameRate(state.fps);
+          if (this.renderer.reduced) this.renderer.draw(performance.now());
         });
         this.onResize = () => {
           this.renderer.resize();
@@ -1399,11 +1453,15 @@ window.__ModuleLoader__.load({
       const [speed, setLocalSpeed] = React.useState(state.speed);
       const [color, setLocalColor] = React.useState(state.color);
       const [whale, setLocalWhale] = React.useState(state.whale);
-      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale) => {
+      const [boost, setLocalBoost] = React.useState(state.boost);
+      const [fps, setLocalFps] = React.useState(state.fps);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps) => {
         setLocalRatio(nextRatio);
         setLocalSpeed(nextSpeed);
         setLocalColor(nextColor);
         setLocalWhale(showWhale);
+        setLocalBoost(nextBoost);
+        setLocalFps(nextFps);
       }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
@@ -1444,6 +1502,34 @@ window.__ModuleLoader__.load({
             value: speed,
             'aria-label': translate('panel.speedAria'),
             onChange: (event) => setSpeed(event.target.value),
+          }),
+        ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--speed', key: 'boost-row' }, [
+          h('span', { className: 'vg-panel__tag vg-panel__tag--wide', key: 'boost-left' }, translate('panel.boost') + ' ×' + boost.toFixed(1)),
+          h('input', {
+            key: 'boost-range',
+            className: 'vg-panel__range',
+            type: 'range',
+            min: MIN_BOOST,
+            max: MAX_BOOST,
+            step: 0.1,
+            value: boost,
+            'aria-label': translate('panel.boostAria'),
+            onChange: (event) => setBoost(event.target.value),
+          }),
+        ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--speed', key: 'fps-row' }, [
+          h('span', { className: 'vg-panel__tag vg-panel__tag--wide', key: 'fps-left' }, translate('panel.fps') + ' ' + fps + ' fps'),
+          h('input', {
+            key: 'fps-range',
+            className: 'vg-panel__range',
+            type: 'range',
+            min: MIN_FPS,
+            max: MAX_FPS,
+            step: 5,
+            value: fps,
+            'aria-label': translate('panel.fpsAria'),
+            onChange: (event) => setFps(event.target.value),
           }),
         ]),
         h('div', { className: 'vg-panel__row vg-panel__row--color', key: 'color-row' }, [
@@ -1487,7 +1573,12 @@ window.__ModuleLoader__.load({
             key: 'reset',
             type: 'button',
             className: 'vg-panel__reset',
-            onClick: () => setRatio(DEFAULT_RATIO),
+            onClick: () => {
+              setRatio(DEFAULT_RATIO);
+              setSpeed(DEFAULT_SPEED);
+              setBoost(DEFAULT_BOOST);
+              setFps(DEFAULT_FPS);
+            },
           }, translate('panel.reset')),
         ]),
       ]);
