@@ -33,6 +33,28 @@ window.__ModuleLoader__.load({
     // How much the field speeds up while the agent is thinking, per effort level.
     // It is scaled by the running multiplier the user picks in the panel.
     const EFFORT_FACTOR = { off: 1, low: 1.5, high: 2, max: 2.5 };
+    // Glyph sets the panel offers. The sprite atlas is rebuilt from whichever
+    // set is active, so every entry is just the characters to stamp.
+    const DEFAULT_GLYPHS = 'hex';
+    const GLYPH_SETS = [
+      { id: 'hex', glyphs: '0123456789ABCDEFHJKLMNPRSTUVWXYZ<>/\\|+=*#' },
+      { id: 'binary', glyphs: '01' },
+      { id: 'katakana', glyphs: 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン' },
+      { id: 'symbols', glyphs: '!<>-_\\/[]{}—=+*^?#$%&@~' },
+      { id: 'braille', glyphs: '⠁⠂⠄⡀⠈⠐⠠⢀⠃⠅⠘⠨⠊⠑⠡⢈' },
+    ];
+    const GLYPH_IDS = GLYPH_SETS.map((set) => set.id);
+
+    function glyphSetById(id) {
+      for (let index = 0; index < GLYPH_SETS.length; index += 1) {
+        if (GLYPH_SETS[index].id === id) return GLYPH_SETS[index];
+      }
+      return GLYPH_SETS[0];
+    }
+
+    function glyphLabelKey(id) {
+      return 'panel.glyph' + id.charAt(0).toUpperCase() + id.slice(1);
+    }
 
     // Live "the agent is running" signal. BusyBridge publishes it from the
     // session status hook; every backdrop renderer consumes it each frame.
@@ -92,6 +114,13 @@ window.__ModuleLoader__.load({
         'panel.boostAria': '执行任务时的加速倍数',
         'panel.fps': '帧率',
         'panel.fpsAria': '背景动画帧率',
+        'panel.glyphSet': '字符集',
+        'panel.glyphSetAria': '背景里显示的字符样式',
+        'panel.glyphHex': '十六进制',
+        'panel.glyphBinary': '二进制',
+        'panel.glyphKatakana': '片假名',
+        'panel.glyphSymbols': '符号',
+        'panel.glyphBraille': '盲文',
       },
       en: {
         'panel.title': 'Violet Grid',
@@ -113,6 +142,13 @@ window.__ModuleLoader__.load({
         'panel.boostAria': 'Extra acceleration while a task is running',
         'panel.fps': 'Frame rate',
         'panel.fpsAria': 'Backdrop animation frame rate',
+        'panel.glyphSet': 'Glyph set',
+        'panel.glyphSetAria': 'Which characters the backdrop shows',
+        'panel.glyphHex': 'Hex',
+        'panel.glyphBinary': 'Binary',
+        'panel.glyphKatakana': 'Katakana',
+        'panel.glyphSymbols': 'Symbols',
+        'panel.glyphBraille': 'Braille',
       },
     };
 
@@ -273,6 +309,7 @@ window.__ModuleLoader__.load({
       '.vg-page { display: flex; justify-content: center; height: 100%; padding: 48px 24px 72px; overflow-y: auto; }',
       '.vg-page__inner { width: min(760px, 100%); }',
       '.vg-panel__row--toggle { gap: 10px; }',
+      '.vg-panel__select { flex: 1 1 auto; height: 28px; padding: 0 8px; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 8px; background: rgba(31, 21, 50, 0.9); color: var(--dsw-alias-label-primary, #e9e1f7); font-family: "Cascadia Code", "Consolas", "MS Gothic", monospace; font-size: 12px; cursor: pointer; }',
       '.vg-panel__toggle { width: 16px; height: 16px; accent-color: #7f55e8; cursor: pointer; }',
       '@keyframes vg-whale-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }',
     ].join('\n');
@@ -430,6 +467,7 @@ window.__ModuleLoader__.load({
         const whale = parsed === null || parsed.whale !== false;
         const boostValue = parsed === null ? NaN : Number(parsed.boost);
         const fpsValue = parsed === null ? NaN : Number(parsed.fps);
+        const glyphsValue = parsed === null ? '' : String(parsed.glyphs || '');
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
@@ -437,9 +475,10 @@ window.__ModuleLoader__.load({
           whale,
           boost: Number.isFinite(boostValue) ? clamp(Math.round(boostValue * 10) / 10, MIN_BOOST, MAX_BOOST) : DEFAULT_BOOST,
           fps: Number.isFinite(fpsValue) ? clamp(Math.round(fpsValue), MIN_FPS, MAX_FPS) : DEFAULT_FPS,
+          glyphs: GLYPH_IDS.indexOf(glyphsValue) >= 0 ? glyphsValue : DEFAULT_GLYPHS,
         };
       } catch (error) {
-        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS };
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS, glyphs: DEFAULT_GLYPHS };
       }
     }
 
@@ -451,6 +490,7 @@ window.__ModuleLoader__.load({
       whale: initial.whale,
       boost: initial.boost,
       fps: initial.fps,
+      glyphs: initial.glyphs,
     };
     const listeners = new Set();
 
@@ -468,6 +508,7 @@ window.__ModuleLoader__.load({
           whale: state.whale,
           boost: state.boost,
           fps: state.fps,
+          glyphs: state.glyphs,
         }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
@@ -477,7 +518,7 @@ window.__ModuleLoader__.load({
     function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps);
+          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps, state.glyphs);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
@@ -532,15 +573,23 @@ window.__ModuleLoader__.load({
       emit();
     }
 
+    function setGlyphs(next) {
+      const glyphs = String(next || '');
+      if (GLYPH_IDS.indexOf(glyphs) < 0 || glyphs === state.glyphs) return;
+      state.glyphs = glyphs;
+      persist();
+      emit();
+    }
+
     /* ------------------------------------------------------------------ */
     /* field maths                                                         */
     /* ------------------------------------------------------------------ */
 
-    const GLYPHS = '0123456789ABCDEFHJKLMNPRSTUVWXYZ<>/\\|+=*#';
     const CELL = 24;
     const TAU = Math.PI * 2;
     const SPRITE = 32;
-    const SPRITE_FONT = '600 20px "Cascadia Code", "Consolas", "SFMono-Regular", monospace';
+    // Widened fallback chain so katakana and braille have a family to land in.
+    const SPRITE_FONT = '600 20px "Cascadia Code", "Consolas", "MS Gothic", "Yu Gothic UI", "Segoe UI Symbol", monospace';
     const SQ_INK = 'rgb(148, 110, 216)';
     const SQ_HOT = 'rgb(214, 190, 255)';
     // 30 fps used to be the fixed cadence; the panel now picks the frame rate.
@@ -591,10 +640,10 @@ window.__ModuleLoader__.load({
       return canvas;
     }
 
-    function buildGlyphAtlas(palette) {
+    function buildGlyphAtlas(palette, glyphs) {
       const atlas = { base: [], hot: [] };
-      for (let index = 0; index < GLYPHS.length; index += 1) {
-        const glyph = GLYPHS.charAt(index);
+      for (let index = 0; index < glyphs.length; index += 1) {
+        const glyph = glyphs.charAt(index);
         atlas.base.push(makeGlyphSprite(glyph, palette.ink));
         atlas.hot.push(makeGlyphSprite(glyph, palette.hot));
       }
@@ -624,7 +673,8 @@ window.__ModuleLoader__.load({
         this.dpr = 1;
         this.cells = [];
         this.palette = makePalette(state.color);
-        this.atlas = buildGlyphAtlas(this.palette);
+        this.glyphs = glyphSetById(state.glyphs).glyphs;
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs);
         this.ratio = state.ratio;
         this.setFrameRate(state.fps);
         this.pointer = { x: -9999, y: -9999, active: false };
@@ -679,7 +729,18 @@ window.__ModuleLoader__.load({
 
       setColor(color) {
         this.palette = makePalette(color);
-        this.atlas = buildGlyphAtlas(this.palette);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs);
+        if (this.reduced) this.draw(performance.now());
+      }
+
+      setGlyphs(id) {
+        const glyphs = glyphSetById(id).glyphs;
+        if (glyphs === this.glyphs) return;
+        this.glyphs = glyphs;
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs);
+        // Cell indices point into the atlas, so the field is reassigned with the
+        // new glyph count; the spawn/fall state is derived per frame anyway.
+        if (this.width >= 2 && this.height >= 2) this.buildCells();
         if (this.reduced) this.draw(performance.now());
       }
 
@@ -716,7 +777,7 @@ window.__ModuleLoader__.load({
               sizeSquare: 4 + hash2(column, row, 23) * 4.4,
               alphaSeed: 0.10 + hash2(column, row, 31) * 0.44,
               hot: hash2(column, row, 43) > 0.92,
-              glyph: Math.floor(hash2(column, row, 57) * GLYPHS.length),
+              glyph: Math.floor(hash2(column, row, 57) * this.glyphs.length),
               sizeGlyph: 19 + hash2(column, row, 61) * 4.2,
               phase: hash2(column, row, 67) * TAU,
               speed: 0.45 + hash2(column, row, 71) * 0.55,
@@ -1070,6 +1131,7 @@ window.__ModuleLoader__.load({
         this.renderer.setFrameRate(state.fps);
         this.unsubscribe = subscribe(() => {
           this.renderer.ratio = state.ratio;
+          this.renderer.setGlyphs(state.glyphs);
           this.renderer.setColor(state.color);
           this.renderer.setFrameRate(state.fps);
           if (this.renderer.reduced) this.renderer.draw(performance.now());
@@ -1508,13 +1570,15 @@ window.__ModuleLoader__.load({
       const [whale, setLocalWhale] = React.useState(state.whale);
       const [boost, setLocalBoost] = React.useState(state.boost);
       const [fps, setLocalFps] = React.useState(state.fps);
-      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps) => {
+      const [glyphSet, setLocalGlyphSet] = React.useState(state.glyphs);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps, nextGlyphs) => {
         setLocalRatio(nextRatio);
         setLocalSpeed(nextSpeed);
         setLocalColor(nextColor);
         setLocalWhale(showWhale);
         setLocalBoost(nextBoost);
         setLocalFps(nextFps);
+        setLocalGlyphSet(nextGlyphs);
       }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
@@ -1609,6 +1673,19 @@ window.__ModuleLoader__.load({
           ),
           h('span', { className: 'vg-panel__tag', key: 'color-right' }, color === 'transparent' ? translate('panel.transparent') : color.toUpperCase()),
         ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--glyphs', key: 'glyphs-row' }, [
+          h('span', { className: 'vg-panel__tag', key: 'glyphs-left' }, translate('panel.glyphSet')),
+          h('select', {
+            key: 'glyphs-select',
+            className: 'vg-panel__select',
+            value: glyphSet,
+            'aria-label': translate('panel.glyphSetAria'),
+            onChange: (event) => setGlyphs(event.target.value),
+          }, GLYPH_SETS.map((set) => h('option', {
+            key: set.id,
+            value: set.id,
+          }, translate(glyphLabelKey(set.id))))),
+        ]),
         h('div', { className: 'vg-panel__row vg-panel__row--toggle', key: 'whale-row' }, [
           h('input', {
             key: 'whale-toggle',
@@ -1631,6 +1708,7 @@ window.__ModuleLoader__.load({
               setSpeed(DEFAULT_SPEED);
               setBoost(DEFAULT_BOOST);
               setFps(DEFAULT_FPS);
+              setGlyphs(DEFAULT_GLYPHS);
             },
           }, translate('panel.reset')),
         ]),
