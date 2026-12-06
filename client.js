@@ -1079,9 +1079,10 @@ window.__ModuleLoader__.load({
     const whaleWaiters = new Map();
 
     // The dock row spans the composer column, but the composer card is narrower
-    // than that and centred, and on a fresh start it can also be a still-moving
-    // target while the shell settles. Once the card has a laid-out box it is the
-    // only honest reference; before that, anything with width has to do.
+    // and centred, and its class name differs between the hero home screen and
+    // the docked chat layout. So: trust the known card class when it matches,
+    // otherwise take the widest box inside the bar that does not fill the whole
+    // column (the card), and fall back to the bar itself on a narrow window.
     function composerCardFor(from) {
       const container = from.parentElement;
       if (container === null) return null;
@@ -1089,12 +1090,18 @@ window.__ModuleLoader__.load({
       if (bar === null) return null;
       const card = bar.querySelector('[class*="_card"]');
       if (card !== null && card.getBoundingClientRect().width > 0) return card;
-      const candidates = [container, ...container.children];
-      for (const candidate of candidates) {
-        if (candidate === from) continue;
-        if (candidate.getBoundingClientRect().width > 0) return candidate;
+      const barRect = bar.getBoundingClientRect();
+      const holderRect = container.getBoundingClientRect();
+      if (barRect.width > 0 && holderRect.width > 0 && barRect.width < holderRect.width * 0.98) {
+        return bar;
       }
-      return card ?? bar.firstElementChild;
+      for (const node of bar.querySelectorAll('*')) {
+        const rect = node.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        if (barRect.width > 0 && rect.width > barRect.width * 0.98) continue;
+        return node;
+      }
+      return bar;
     }
 
     function loadWhaleImage(mode) {
@@ -1207,9 +1214,17 @@ window.__ModuleLoader__.load({
           const target = composerCardFor(fill);
           if (target === null) return false;
           const rect = target.getBoundingClientRect();
-          const width = target.offsetWidth > 0 ? target.offsetWidth : rect.width;
-          if (width <= 0) return false;
-          fill.style.width = Math.round(width) + 'px';
+          if (rect.width <= 0) return false;
+          // The row keeps its natural width; the pet is pushed left by a margin
+          // so its right edge lands on the card's right edge, whatever the
+          // column/card relationship is in the current layout.
+          const holder = fill.parentElement;
+          if (holder === null) return false;
+          const box = holder.getBoundingClientRect();
+          const offset = Math.max(0, Math.round(box.right - rect.right) - 12);
+          fill.style.width = '';
+          fill.style.paddingRight = '';
+          fill.style.marginRight = offset + 'px';
           if (observer !== null && observed !== target) {
             observer.disconnect();
             observer.observe(target);
