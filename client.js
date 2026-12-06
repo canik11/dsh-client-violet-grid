@@ -244,7 +244,13 @@ window.__ModuleLoader__.load({
       '.vg-panel__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(150, 124, 214, 0.32)); border-radius: 6px; cursor: pointer; }',
       '.vg-panel__swatch.is-active { outline: 2px solid rgba(167, 139, 250, 0.85); outline-offset: 1px; }',
       '.vg-panel__swatch[data-transparent="true"] { background: repeating-conic-gradient(#2c2540 0% 25%, #171320 0% 50%) 0 0 / 9px 9px; }',
-      '.vg-whale { display: flex; justify-content: flex-end; align-items: flex-end; height: 56px; padding-right: 12px; pointer-events: none; }',
+      // The dock row is a stretched child of .composerStack, so it spans the
+      // whole column while the input card stays narrower and centred. Cap the
+      // row at the card's own width and centre it, so the pet parks in the
+      // card's top-right corner in both the hero and the docked chat layout —
+      // both are exactly --dsh-composer-card-max-width wide (hero: the stack is
+      // card + 2 × side clearance; chat: the card is clamped to the same cap).
+      '.vg-whale { box-sizing: border-box; width: min(calc(100% - 2 * var(--dsh-composer-side-clearance, 16px)), var(--dsh-composer-card-max-width, 100%)); margin-inline: auto; display: flex; justify-content: flex-end; align-items: flex-end; height: 56px; padding-right: 12px; pointer-events: none; }',
       // Hero home screen: the composer stack is flex-centered and the whale row
       // used to reserve 56px between the workspace row and the input card, which
       // read as two blank lines. In hero the pet overflows above the card
@@ -1078,32 +1084,6 @@ window.__ModuleLoader__.load({
     const whaleImages = new Map();
     const whaleWaiters = new Map();
 
-    // The dock row spans the composer column, but the composer card is narrower
-    // and centred, and its class name differs between the hero home screen and
-    // the docked chat layout. So: trust the known card class when it matches,
-    // otherwise take the widest box inside the bar that does not fill the whole
-    // column (the card), and fall back to the bar itself on a narrow window.
-    function composerCardFor(from) {
-      const container = from.parentElement;
-      if (container === null) return null;
-      const bar = container.querySelector('[data-slot="conversation.composer.bar"]');
-      if (bar === null) return null;
-      const card = bar.querySelector('[class*="_card"]');
-      if (card !== null && card.getBoundingClientRect().width > 0) return card;
-      const barRect = bar.getBoundingClientRect();
-      const holderRect = container.getBoundingClientRect();
-      if (barRect.width > 0 && holderRect.width > 0 && barRect.width < holderRect.width * 0.98) {
-        return bar;
-      }
-      for (const node of bar.querySelectorAll('*')) {
-        const rect = node.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) continue;
-        if (barRect.width > 0 && rect.width > barRect.width * 0.98) continue;
-        return node;
-      }
-      return bar;
-    }
-
     function loadWhaleImage(mode) {
       if (whaleImages.has(mode)) return Promise.resolve(whaleImages.get(mode));
       if (whaleWaiters.has(mode)) return whaleWaiters.get(mode);
@@ -1185,7 +1165,6 @@ window.__ModuleLoader__.load({
 
       const floatRef = React.useRef(null);
       const bobRef = React.useRef(null);
-      const fillRef = React.useRef(null);
       const [hidden, setHidden] = React.useState(!state.whale);
       const [jumping, setJumping] = React.useState(false);
 
@@ -1197,60 +1176,6 @@ window.__ModuleLoader__.load({
       // 137-frame atlas every four seconds; the pet itself only keeps its idle
       // bob, so the overlay owns the animation and hiding stays cheap.
       React.useEffect(() => undefined, []);
-
-      // The dock row is full width, so the pet measures the composer card below
-      // it and parks in that card's top-right corner instead of the row's edge.
-      // On a fresh start the shell paints the row before the card has its box,
-      // so keep re-measuring until the card finally reports a width instead of
-      // parking at the row's edge and staying there.
-      React.useLayoutEffect(() => {
-        const fill = fillRef.current;
-        if (fill === null) return undefined;
-        let alive = true;
-        let frame = 0;
-        let observer = null;
-        let observed = null;
-        const measure = () => {
-          const target = composerCardFor(fill);
-          if (target === null) return false;
-          const rect = target.getBoundingClientRect();
-          if (rect.width <= 0) return false;
-          // Park against the card itself: fixed-position the row wrapper over the
-          // measured card and let flex-end + the 12px padding put the pet in the
-          // card's top-right corner. Margins broke here because the row's parent
-          // can be wider than the card (chat) and the pet then stuck to the column.
-          const offset = Math.max(0, Math.round(rect.right - 14));
-          fill.style.width = '';
-          fill.style.paddingRight = '';
-          fill.style.marginRight = '';
-          fill.style.position = 'fixed';
-          fill.style.top = Math.round(rect.top) + 'px';
-          fill.style.right = offset + 'px';
-          fill.style.left = 'auto';
-          fill.style.zIndex = '5';
-          if (observer !== null && observed !== target) {
-            observer.disconnect();
-            observer.observe(target);
-            observed = target;
-          }
-          return true;
-        };
-        observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => measure()) : null;
-        let attempts = 0;
-        const poll = () => {
-          if (!alive) return;
-          attempts += 1;
-          if (!measure() && attempts < 180) frame = window.requestAnimationFrame(poll);
-        };
-        poll();
-        window.addEventListener('resize', measure);
-        return () => {
-          alive = false;
-          if (frame !== 0) window.cancelAnimationFrame(frame);
-          if (observer !== null) observer.disconnect();
-          window.removeEventListener('resize', measure);
-        };
-      }, [hidden]);
 
       React.useEffect(() => {
         const floating = floatRef.current;
@@ -1341,7 +1266,7 @@ window.__ModuleLoader__.load({
         style: { '--dx': dx + 'px', animationDelay: (index % 3) * 60 + 'ms' },
       }));
 
-      return h('div', { className: 'vg-whale', ref: fillRef, 'aria-hidden': true, style: hidden ? { display: 'none' } : undefined },
+      return h('div', { className: 'vg-whale', 'aria-hidden': true, style: hidden ? { display: 'none' } : undefined },
         h('div', { className: 'vg-whale__bob', ref: bobRef },
           h('span', {
             className: 'vg-whale__motion',
