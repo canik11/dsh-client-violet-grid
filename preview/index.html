@@ -323,7 +323,7 @@
       </div>
       <div class="ratio-row" id="fps-row">
         <span>帧率 <strong id="fps-label">30 fps</strong></span>
-        <input id="fps" type="range" min="5" max="60" step="5" value="30" />
+        <input id="fps" type="range" min="20" max="60" step="5" value="30" />
       </div>
       <div class="ratio-row" id="color-row">
         <span>背景色 <strong id="color-label">#0B0614</strong></span>
@@ -350,11 +350,10 @@
           <span>思考强度</span>
           <select id="effort">
             <option value="default">default</option>
-            <option value="off">off ×2</option>
-            <option value="low">low ×3</option>
-            <option value="medium">medium ×3.5</option>
-            <option value="high">high ×4</option>
-            <option value="max">max ×5</option>
+            <option value="off">off ×1</option>
+            <option value="low">low ×1.5</option>
+            <option value="high">high ×2</option>
+            <option value="max">max ×2.5</option>
           </select>
         </label>
       </div>
@@ -375,7 +374,7 @@
         const PUSH_RADIUS = 85;
         const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
         const PUSH_MAX = 17;
-        const EFFORT_FACTOR = { off: 2, low: 3, medium: 3.5, high: 4, max: 5 };
+        const EFFORT_FACTOR = { off: 1, low: 1.5, high: 2, max: 2.5 };
 
         const canvas = document.getElementById('field');
         const ratioInput = document.getElementById('ratio');
@@ -549,7 +548,7 @@
 
           get effortScale() {
             if (!this.busy) return 1;
-            return (EFFORT_FACTOR[this.effort] ?? 3) * this.boost;
+            return (EFFORT_FACTOR[this.effort] ?? 1.5) * this.boost;
           }
 
           setColor(color) {
@@ -941,7 +940,7 @@
         // dev helper: ?fps=15 and ?boost=0.5 preset the frame rate and the running multiplier
         const fpsParam = params.get('fps');
         if (fpsParam !== null && Number.isFinite(Number(fpsParam))) {
-          field.fps = clamp(Math.round(Number(fpsParam)), 5, 60);
+          field.fps = clamp(Math.round(Number(fpsParam)), 20, 60);
           field.frameMs = Math.max(1, Math.round(1000 / field.fps) - 2);
         }
         const boostParam = params.get('boost');

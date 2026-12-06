@@ -9,7 +9,7 @@
  *   3. a ratio slider (0 = all glyphs, 100 = all squares) on the bundle page;
  *   4. a speed slider for the default flow rate;
  *   5. a busier variant of the field while any session is running, accelerated
- *      by the session's reasoning effort (off×2, low×3, high×4, max×5).
+ *      by the session's reasoning effort (off×1, low×1.5, high×2, max×2.5).
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-client-violet-grid',
@@ -28,11 +28,11 @@ window.__ModuleLoader__.load({
     const MIN_BOOST = 0;
     const MAX_BOOST = 2;
     const DEFAULT_FPS = 30;
-    const MIN_FPS = 5;
+    const MIN_FPS = 20;
     const MAX_FPS = 60;
     // How much the field speeds up while the agent is thinking, per effort level.
     // It is scaled by the running multiplier the user picks in the panel.
-    const EFFORT_FACTOR = { off: 2, low: 3, medium: 3.5, high: 4, max: 5 };
+    const EFFORT_FACTOR = { off: 1, low: 1.5, high: 2, max: 2.5 };
 
     // Live "the agent is running" signal. BusyBridge publishes it from the
     // session status hook; every backdrop renderer consumes it each frame.
@@ -86,7 +86,7 @@ window.__ModuleLoader__.load({
         'panel.nav': '暗紫数码方格',
         'panel.whale': '显示鲸鱼桌宠',
         'panel.whaleAria': '在输入框上方显示鲸鱼桌宠',
-        'panel.hint': '改动即时生效，并保存在本机浏览器里。执行任务时的实际加速 = 执行倍数 × 思考强度系数（off×0.6、low×0.9、medium×1、high×1.2、max×1.5）。帧率越高越流畅也越费电。',
+        'panel.hint': '改动即时生效，并保存在本机浏览器里。执行任务时的实际加速 = 思考强度系数（off×1、low×1.5、high×2、max×2.5）× 执行倍数。帧率越高越流畅也越费电。',
         'panel.reset': '恢复默认',
         'panel.boost': '执行倍数',
         'panel.boostAria': '执行任务时的加速倍数',
@@ -107,7 +107,7 @@ window.__ModuleLoader__.load({
         'panel.nav': 'Violet Grid',
         'panel.whale': 'Show whale desk pet',
         'panel.whaleAria': 'Show the whale above the composer',
-        'panel.hint': 'Changes apply immediately and are saved in this browser. While a task runs the field adds the running multiplier on top of a reasoning-effort factor (off×0.6, low×0.9, medium×1, high×1.2, max×1.5). Higher frame rates look smoother and cost more power.',
+        'panel.hint': 'Changes apply immediately and are saved in this browser. While a task runs the field speeds up by the reasoning-effort factor (off×1, low×1.5, high×2, max×2.5) times the running multiplier. Higher frame rates look smoother and cost more power.',
         'panel.reset': 'Reset',
         'panel.boost': 'Running multiplier',
         'panel.boostAria': 'Extra acceleration while a task is running',
@@ -754,7 +754,7 @@ window.__ModuleLoader__.load({
         context.globalAlpha = 1;
         const t = (now - this.startedAt) / 1000;
         const busyRunning = busy.running;
-        const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 3) * state.boost : 1;
+        const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 1.5) * state.boost : 1;
         const st = t * (state.speed / 100);
         const squareChance = this.ratio / 100;
         const palette = this.palette;
