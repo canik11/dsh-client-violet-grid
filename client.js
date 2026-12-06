@@ -766,7 +766,7 @@ window.__ModuleLoader__.load({
           if (st - ripples[index].born >= ripples[index].life) ripples.splice(index, 1);
         }
         if (this.nextRippleAt === 0) this.nextRippleAt = st + 0.35;
-        while (st >= this.nextRippleAt && ripples.length < 4) {
+        while (st >= this.nextRippleAt && ripples.length < 3) {
           const seed = Math.floor(st * 977) + ripples.length * 131;
           ripples.push({
             x: this.width * (0.10 + hash2(seed, 7, 13) * 0.80),
@@ -775,7 +775,7 @@ window.__ModuleLoader__.load({
             life: 2.4 + hash2(seed, 17, 23) * 1.6,
             strength: 0.55 + hash2(seed, 19, 29) * 0.45,
           });
-          this.nextRippleAt = st + 1.1 + hash2(seed, 23, 31) * 1.7;
+          this.nextRippleAt = st + 2.4 + hash2(seed, 23, 31) * 2.6;
         }
         return ripples;
       }
@@ -906,7 +906,7 @@ window.__ModuleLoader__.load({
             const dx = cell.x - ripple.x;
             const dy = baseY - ripple.y;
             const beat = Math.exp(-Math.pow((Math.sqrt(dx * dx + dy * dy) - radius) / ringWidth, 2));
-            const strength = beat * ripple.strength * (1 - progress) * (1 - progress);
+            const strength = beat * ripple.strength * (1 - progress);
             if (strength > band) band = strength;
           }
           // glyphs flash brighter for a moment whenever their character changes
@@ -918,10 +918,11 @@ window.__ModuleLoader__.load({
             cell.flash = 1;
           }
           cell.flash = Math.max(0, cell.flash * 0.90 - 0.008);
-          // the sweep band lifts every cell it passes over
+          // The field stays dim; where the ring crosses, the cells are lifted to
+          // full brightness so the wavefront reads as lit glyphs moving through.
           let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath * flowWave * (busyRunning ? 1.35 : 1)
-            + band * 0.48
             + cell.flash * 0.22;
+          if (band > 0.01) alpha = Math.max(alpha + band * 0.30, Math.min(0.92, band * 1.75));
 
           // the pointer pushes cells away from itself along the drawn layout,
           // which keeps the parting an actual circle even while columns fall
@@ -967,11 +968,11 @@ window.__ModuleLoader__.load({
           alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
 
           if (alpha < 0.02) continue;
-          context.globalAlpha = Math.min(0.85, alpha);
+          context.globalAlpha = Math.min(0.92, alpha);
 
           if (cell.squareNoise < squareChance) {
             const size = cell.sizeSquare;
-            const lit = cell.hot || band > 0.5 || cell.flash > 0.25;
+            const lit = cell.hot || band > 0.22 || cell.flash > 0.25;
             if (cell.hollow) {
               context.strokeStyle = lit ? palette.sqHot : palette.sqInk;
               context.lineWidth = 1;
@@ -983,7 +984,7 @@ window.__ModuleLoader__.load({
           } else {
             const glyphIndex = (cell.glyph + evolving) % atlas.base.length;
             const glyphSize = cell.sizeGlyph;
-            const lit = cell.hot || cell.flash > 0.2 || band > 0.45;
+            const lit = cell.hot || cell.flash > 0.2 || band > 0.22;
             const sprite = lit ? atlas.hot[glyphIndex] : atlas.base[glyphIndex];
             context.drawImage(sprite, drawX - glyphSize / 2, drawY - glyphSize / 2, glyphSize, glyphSize);
           }
@@ -1000,8 +1001,8 @@ window.__ModuleLoader__.load({
           const radius = this.ringRadius(ripple, st);
           if (radius < 1) continue;
           const fade = (1 - progress) * (1 - progress) * ripple.strength;
-          context.strokeStyle = palette.haze(0.04 + 0.22 * fade, 66);
-          context.lineWidth = 1.1 + (1 - progress) * 1.7;
+          context.strokeStyle = palette.haze(0.05 + 0.34 * fade, 74);
+          context.lineWidth = 1.2 + (1 - progress) * 1.9;
           context.beginPath();
           context.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
           context.stroke();
