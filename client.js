@@ -637,6 +637,11 @@ window.__ModuleLoader__.load({
           });
         }
         this.startedAt = performance.now();
+        // Water rings: spawn clock plus the live set. Derived from the shared
+        // field clock so the speed slider still scales them, but never from the
+        // running factor — see draw().
+        this.ripples = [];
+        this.nextRippleAt = 0;
         this.lastFrameTime = 0;
         this.raf = 0;
         this.reduced = typeof window.matchMedia === 'function'
@@ -750,6 +755,38 @@ window.__ModuleLoader__.load({
         this.raf = window.requestAnimationFrame((next) => this.frame(next));
       }
 
+      // Rings that bloom from a random point and spread like water. The old
+      // diagonal sweep raked the field twice as fast (and twice as bright) while
+      // a task ran; the rings deliberately ignore the running factor so only
+      // the rain changes tempo. Spawning is driven by the field clock, not by
+      // frame count, so 20 fps and 60 fps produce the same ring cadence.
+      updateRipples(st) {
+        const ripples = this.ripples;
+        for (let index = ripples.length - 1; index >= 0; index -= 1) {
+          if (st - ripples[index].born >= ripples[index].life) ripples.splice(index, 1);
+        }
+        if (this.nextRippleAt === 0) this.nextRippleAt = st + 0.35;
+        while (st >= this.nextRippleAt && ripples.length < 4) {
+          const seed = Math.floor(st * 977) + ripples.length * 131;
+          ripples.push({
+            x: this.width * (0.10 + hash2(seed, 7, 13) * 0.80),
+            y: this.height * (0.10 + hash2(seed, 11, 19) * 0.80),
+            born: st,
+            life: 2.4 + hash2(seed, 17, 23) * 1.6,
+            strength: 0.55 + hash2(seed, 19, 29) * 0.45,
+          });
+          this.nextRippleAt = st + 1.1 + hash2(seed, 23, 31) * 1.7;
+        }
+        return ripples;
+      }
+
+      /* ring radius in px at a given age, shared by the cell pass and the
+         stroked wavefront so both stay in step */
+      ringRadius(ripple, st) {
+        const progress = clamp((st - ripple.born) / ripple.life, 0, 1);
+        return progress * (this.width + this.height) * 0.30;
+      }
+
       draw(now) {
         const width = this.width;
         const height = this.height;
@@ -760,8 +797,14 @@ window.__ModuleLoader__.load({
         context.globalAlpha = 1;
         const t = (now - this.startedAt) / 1000;
         const busyRunning = busy.running;
+        // Only the rain's flow rate reacts to a running session: the fall extra
+        // below multiplies by this factor, while glyph refresh, breathing, cloud
+        // drift, motes and the water rings all keep the user's base tempo. The
+        // brief was "faster rain, nothing else faster" — the old code also sped
+        // up the sweep and the glyph refresh, which made the whole field lurch.
         const effortFactor = busyRunning ? (EFFORT_FACTOR[reasoning.effort] ?? 1.5) * state.boost : 1;
         const st = t * (state.speed / 100);
+        const ripples = this.updateRipples(st);
         const squareChance = this.ratio / 100;
         const palette = this.palette;
 
@@ -807,7 +850,7 @@ window.__ModuleLoader__.load({
           const py = ((mote.y + st * mote.speed * 0.06) % 1 + 1) % 1;
           const x = px * width;
           const y = py * height;
-          const twinkle = 0.5 + 0.5 * Math.sin(st * (busyRunning ? 3.6 : 1.8) + mote.phase);
+          const twinkle = 0.5 + 0.5 * Math.sin(st * 1.8 + mote.phase);
           if (mote.shoot && busyRunning) {
             const angle = st * 0.05 + mote.phase;
             const dx = Math.cos(angle) * 46;
@@ -847,22 +890,27 @@ window.__ModuleLoader__.load({
 
           // slow breathing field: a drifting cloud modulates every cell
           const cloud = fbm2(
-            cell.x * 0.0042 + st * (busyRunning ? 0.24 : 0.14),
-            cell.y * 0.0045 - st * (busyRunning ? 0.18 : 0.10),
+            cell.x * 0.0042 + st * 0.14,
+            cell.y * 0.0045 - st * 0.10,
           );
-          const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * (busyRunning ? 4.6 : 2.6) + cell.phase * 0.5);
-          const breath = 0.85 + 0.15 * Math.sin(st * (busyRunning ? 1.6 : 1.1) + cell.phase);
-          const sweepSpeed = busyRunning ? 620 : 320;
-          const sweepWidth = busyRunning ? 64 : 92;
-          const sweepAlpha = busyRunning ? 0.38 : 0.26;
-          const sweep = Math.exp(-Math.pow(((cell.x + cell.y) - ((st * sweepSpeed) % (width + height + 240))) / sweepWidth, 2));
-          const sweep2 = busyRunning
-            ? Math.exp(-Math.pow(((cell.x - cell.y + width) - ((st * sweepSpeed * 0.7) % (width + height + 240))) / sweepWidth, 2))
-            : 0;
-          const pulse = busyRunning ? 0.78 + 0.22 * Math.sin(st * 3.4) : 1;
-          const band = Math.min(1, sweep + sweep2);
+          const flowWave = 0.85 + 0.15 * Math.sin(cell.x * 0.015 + cell.y * 0.008 - st * 2.6 + cell.phase * 0.5);
+          const breath = 0.85 + 0.15 * Math.sin(st * 1.1 + cell.phase);
+          // Water rings light the cells their wavefront crosses. Take the
+          // strongest ring per cell so overlapping ripples stay calm.
+          let band = 0;
+          for (let rippleIndex = 0; rippleIndex < ripples.length; rippleIndex += 1) {
+            const ripple = ripples[rippleIndex];
+            const progress = clamp((st - ripple.born) / ripple.life, 0, 1);
+            const radius = this.ringRadius(ripple, st);
+            const ringWidth = 16 + progress * 30;
+            const dx = cell.x - ripple.x;
+            const dy = baseY - ripple.y;
+            const beat = Math.exp(-Math.pow((Math.sqrt(dx * dx + dy * dy) - radius) / ringWidth, 2));
+            const strength = beat * ripple.strength * (1 - progress) * (1 - progress);
+            if (strength > band) band = strength;
+          }
           // glyphs flash brighter for a moment whenever their character changes
-          const evolving = Math.floor(st * (busyRunning ? 2.6 : 0.9) + cell.phase);
+          const evolving = Math.floor(st * 0.9 + cell.phase);
           if (cell.evolved === -1) {
             cell.evolved = evolving;
           } else if (cell.evolved !== evolving) {
@@ -872,14 +920,8 @@ window.__ModuleLoader__.load({
           cell.flash = Math.max(0, cell.flash * 0.90 - 0.008);
           // the sweep band lifts every cell it passes over
           let alpha = cell.alphaSeed * (0.30 + 0.70 * cloud) * breath * flowWave * (busyRunning ? 1.35 : 1)
-            + band * sweepAlpha * pulse
-            + band * 0.14
+            + band * 0.48
             + cell.flash * 0.22;
-          if (busyRunning) {
-            const clearance = (width + height) * 0.42;
-            const ringRadius = Math.sqrt((cell.x - width / 2) * (cell.x - width / 2) + (cell.y - height / 2) * (cell.y - height / 2));
-            alpha += Math.exp(-Math.pow((ringRadius - ((st * 260) % clearance)) / 40, 2)) * 0.30 * pulse;
-          }
 
           // the pointer pushes cells away from itself along the drawn layout,
           // which keeps the parting an actual circle even while columns fall
@@ -947,6 +989,23 @@ window.__ModuleLoader__.load({
           }
         }
         context.globalAlpha = 1;
+
+        /* water rings: stroke the wavefront over the field so the circle reads
+           even where the grid has gaps. Skips the drag-shifted cells: the ring
+           follows its own origin, not the pointer carving. */
+        for (let index = 0; index < ripples.length; index += 1) {
+          const ripple = ripples[index];
+          const progress = clamp((st - ripple.born) / ripple.life, 0, 1);
+          if (progress <= 0 || progress >= 1) continue;
+          const radius = this.ringRadius(ripple, st);
+          if (radius < 1) continue;
+          const fade = (1 - progress) * (1 - progress) * ripple.strength;
+          context.strokeStyle = palette.haze(0.04 + 0.22 * fade, 66);
+          context.lineWidth = 1.1 + (1 - progress) * 1.7;
+          context.beginPath();
+          context.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
+          context.stroke();
+        }
 
         /* soft glow that follows the cursor */
         if (pointer.active) {
