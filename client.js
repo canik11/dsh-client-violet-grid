@@ -910,7 +910,8 @@ window.__ModuleLoader__.load({
             if (strength > band) band = strength;
           }
           // glyphs flash brighter for a moment whenever their character changes
-          const evolving = Math.floor(st * 0.9 + cell.phase);
+          // (0.65/s rather than the old 0.9/s: a gentler churn, not halved)
+          const evolving = Math.floor(st * 0.65 + cell.phase);
           if (cell.evolved === -1) {
             cell.evolved = evolving;
           } else if (cell.evolved !== evolving) {
