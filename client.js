@@ -1078,12 +1078,23 @@ window.__ModuleLoader__.load({
     const whaleImages = new Map();
     const whaleWaiters = new Map();
 
+    // The dock row spans the composer column, but the composer card is narrower
+    // than that and centred, and on a fresh start it can also be a still-moving
+    // target while the shell settles. Once the card has a laid-out box it is the
+    // only honest reference; before that, anything with width has to do.
     function composerCardFor(from) {
       const container = from.parentElement;
       if (container === null) return null;
       const bar = container.querySelector('[data-slot="conversation.composer.bar"]');
       if (bar === null) return null;
-      return bar.querySelector('[class*="_card"]') ?? bar.firstElementChild;
+      const card = bar.querySelector('[class*="_card"]');
+      if (card !== null && card.getBoundingClientRect().width > 0) return card;
+      const candidates = [container, ...container.children];
+      for (const candidate of candidates) {
+        if (candidate === from) continue;
+        if (candidate.getBoundingClientRect().width > 0) return candidate;
+      }
+      return card ?? bar.firstElementChild;
     }
 
     function loadWhaleImage(mode) {
@@ -1182,23 +1193,44 @@ window.__ModuleLoader__.load({
 
       // The dock row is full width, so the pet measures the composer card below
       // it and parks in that card's top-right corner instead of the row's edge.
+      // On a fresh start the shell paints the row before the card has its box,
+      // so keep re-measuring until the card finally reports a width instead of
+      // parking at the row's edge and staying there.
       React.useLayoutEffect(() => {
         const fill = fillRef.current;
         if (fill === null) return undefined;
-        const target = composerCardFor(fill);
-        if (target === null) return undefined;
-        const place = () => {
+        let alive = true;
+        let frame = 0;
+        let observer = null;
+        let observed = null;
+        const measure = () => {
+          const target = composerCardFor(fill);
+          if (target === null) return false;
           const rect = target.getBoundingClientRect();
           const width = target.offsetWidth > 0 ? target.offsetWidth : rect.width;
+          if (width <= 0) return false;
           fill.style.width = Math.round(width) + 'px';
+          if (observer !== null && observed !== target) {
+            observer.disconnect();
+            observer.observe(target);
+            observed = target;
+          }
+          return true;
         };
-        place();
-        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
-        if (observer !== null) observer.observe(target);
-        window.addEventListener('resize', place);
+        observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => measure()) : null;
+        let attempts = 0;
+        const poll = () => {
+          if (!alive) return;
+          attempts += 1;
+          if (!measure() && attempts < 180) frame = window.requestAnimationFrame(poll);
+        };
+        poll();
+        window.addEventListener('resize', measure);
         return () => {
+          alive = false;
+          if (frame !== 0) window.cancelAnimationFrame(frame);
           if (observer !== null) observer.disconnect();
-          window.removeEventListener('resize', place);
+          window.removeEventListener('resize', measure);
         };
       }, [hidden]);
 
