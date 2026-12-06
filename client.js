@@ -1215,16 +1215,19 @@ window.__ModuleLoader__.load({
           if (target === null) return false;
           const rect = target.getBoundingClientRect();
           if (rect.width <= 0) return false;
-          // The row keeps its natural width; the pet is pushed left by a margin
-          // so its right edge lands on the card's right edge, whatever the
-          // column/card relationship is in the current layout.
-          const holder = fill.parentElement;
-          if (holder === null) return false;
-          const box = holder.getBoundingClientRect();
-          const offset = Math.max(0, Math.round(box.right - rect.right) - 12);
+          // Park against the card itself: fixed-position the row wrapper over the
+          // measured card and let flex-end + the 12px padding put the pet in the
+          // card's top-right corner. Margins broke here because the row's parent
+          // can be wider than the card (chat) and the pet then stuck to the column.
+          const offset = Math.max(0, Math.round(rect.right - 14));
           fill.style.width = '';
           fill.style.paddingRight = '';
-          fill.style.marginRight = offset + 'px';
+          fill.style.marginRight = '';
+          fill.style.position = 'fixed';
+          fill.style.top = Math.round(rect.top) + 'px';
+          fill.style.right = offset + 'px';
+          fill.style.left = 'auto';
+          fill.style.zIndex = '5';
           if (observer !== null && observed !== target) {
             observer.disconnect();
             observer.observe(target);
