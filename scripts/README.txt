@@ -16,7 +16,12 @@ violet-grid 主题插件的辅助脚本说明
    改为「韩文字母 / 希伯来字母 / 泰文字母」，同时改掉中英文案键名与文字
    （panel.glyphHangul / panel.glyphHebrew / panel.glyphThai）。已执行过一次。
 
-3. _diag.mjs
+3. add-glyph-size.mjs
+   一次性补丁脚本：新增「字符大小」设置。把 FONT_STYLES 改成 family 栈 + 字号分开的结构
+   （fontCssOf(id, size) 生成实际 font 字符串），状态里加 size（16~40，默认 24），
+   渲染器把格子间距和字形精灵一起放大（spriteBox()），面板里加大小滑块并接入重置按钮。
+
+4. _diag.mjs
    只读自检：打印当前字符集 id、字体 id，检查下拉选项有没有缺失的中英文案、
    字符集 id 有没有重复、空心描边相关代码有没有接上。改完 client.js 后跑一下即可。
 
