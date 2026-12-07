@@ -55,11 +55,11 @@ window.__ModuleLoader__.load({
       { id: 'hebrew', glyphs: 'אבגדהוזחטיכלמנסעפצקרשת' },
       { id: 'tibetan', glyphs: 'ཀཁགངཅཆཇཉཏཐདནཔཕབམཙཚཛཝཞཟའཡརལཤསཧཨ' },
       { id: 'thai', glyphs: 'กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮ' },
-      { id: 'koreanHanja', glyphs: '永世天地日月山水火木金石人心先國土河文書言語時間空學' },
+      { id: 'rareLetters', glyphs: 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØŒŠŸÞÝßŊəɪʊɐŋɲɳɻɽʈɖʂʐɫɭɮʎ' },
       { id: 'greek', glyphs: 'αβγδεζηθικλμνξοπρστυφχψωΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ' },
       { id: 'russian', glyphs: 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя' },
       { id: 'georgian', glyphs: 'აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰ' },
-      { id: 'chineseSimple', glyphs: '的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题党程展五果料象员革位入常文总次品式活设及管特件长求老头基资边流路级少图山统接知较将组见计别她手角期根论运农指几九区强放决西被干做必战先回则任取据处队南给色光门即保治北造百规热领七海口东导器压志世金增争济阶油思术极交受联什认六共权收证改清己美再采转更单风切打白教速花带安场身车例真务具万每目至达走积示议声报斗完类八离华名确才科张信马节话米整空元况今集温传土许步群广石记需段研界拉林律叫且究观越织装影算低持音众书布复容儿须际商非验连断深难近矿千周委素技备半办青省列习响约支般史感劳便团往酸历市克何除消构府称太准精值号率族维划选标写存候毛亲快效斯院查江型眼王按格养易置派层片始却专状育厂京识适属圆包火住调满县局照参红细引听该铁价严龙飞' },
+      { id: 'rareHanzi', glyphs: '鑫淼焱垚犇骉猋羴麤龘靐齉齾爨爩灪鱻麣饢驫厵郁彧昶昉晛曌珺堃廙夔灏赟燚鞥耄耋饕餮魑魅魍魉黼黻黼黻酆鄠邺郓鮨鮥鮃齉齾鬮鬯鬲' },
     ];
     const GLYPH_IDS = GLYPH_SETS.map((set) => set.id);
 
@@ -209,10 +209,10 @@ window.__ModuleLoader__.load({
         'panel.glyphTibetan': '藏文字母',
         'panel.glyphGeorgian': '格鲁吉亚字母',
         'panel.glyphThai': '泰文字母',
-        'panel.glyphKoreanHanja': '韩文汉字',
+        'panel.glyphRareLetters': '稀有字母',
         'panel.glyphGreek': '希腊字母',
         'panel.glyphRussian': '俄文字母',
-        'panel.glyphChineseSimple': '汉字（简体常用）',
+        'panel.glyphRareHanzi': '生僻字',
         'panel.fontStyle': '字体样式',
         'panel.fontStyleAria': '背景字符的字体样式',
         'panel.fontMono': '数码等宽',
@@ -270,10 +270,10 @@ window.__ModuleLoader__.load({
         'panel.glyphTibetan': 'Tibetan',
         'panel.glyphGeorgian': 'Georgian',
         'panel.glyphThai': 'Thai',
-        'panel.glyphKoreanHanja': 'Hanja',
+        'panel.glyphRareLetters': 'Rare letters',
         'panel.glyphGreek': 'Greek',
         'panel.glyphRussian': 'Russian',
-        'panel.glyphChineseSimple': 'Chinese (common)',
+        'panel.glyphRareHanzi': 'Rare characters',
         'panel.fontStyle': 'Typeface',
         'panel.fontStyleAria': 'Typeface for the backdrop glyphs',
         'panel.fontMono': 'Digital mono',
@@ -1802,6 +1802,47 @@ window.__ModuleLoader__.load({
             h('p', { className: 'vg-panel__desc', key: 'desc' }, translate('panel.desc')),
           ]),
         ]),
+
+        h('div', { className: 'vg-panel__row vg-panel__row--glyphs', key: 'glyphs-row' }, [
+          h('span', { className: 'vg-panel__tag', key: 'glyphs-left' }, translate('panel.glyphSet')),
+          h('select', {
+            key: 'glyphs-select',
+            className: 'vg-panel__select',
+            value: glyphSet,
+            'aria-label': translate('panel.glyphSetAria'),
+            onChange: (event) => setGlyphs(event.target.value),
+          }, GLYPH_SETS.map((set) => h('option', {
+            key: set.id,
+            value: set.id,
+          }, translate(glyphLabelKey(set.id))))),
+        ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--font', key: 'font-row' }, [
+          h('span', { className: 'vg-panel__tag', key: 'font-left' }, translate('panel.fontStyle')),
+          h('select', {
+            key: 'font-select',
+            className: 'vg-panel__select',
+            value: fontStyle,
+            'aria-label': translate('panel.fontStyleAria'),
+            onChange: (event) => setFont(event.target.value),
+          }, FONT_STYLES.map((style) => h('option', {
+            key: style.id,
+            value: style.id,
+          }, translate(fontLabelKey(style.id))))),
+        ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--size', key: 'size-row' }, [
+          h('span', { className: 'vg-panel__tag vg-panel__tag--wide', key: 'size-left' }, translate('panel.size') + ' ' + size + ' px'),
+          h('input', {
+            key: 'size-range',
+            className: 'vg-panel__range',
+            type: 'range',
+            min: MIN_SIZE,
+            max: MAX_SIZE,
+            step: 1,
+            value: size,
+            'aria-label': translate('panel.sizeAria'),
+            onChange: (event) => setSize(event.target.value),
+          }),
+        ]),
         h('div', { className: 'vg-panel__row', key: 'row' }, [
           h('span', { className: 'vg-panel__tag', key: 'left' }, translate('panel.squares') + ' ' + squares + '%'),
           h('input', {
@@ -1882,46 +1923,6 @@ window.__ModuleLoader__.load({
             })),
           ),
           h('span', { className: 'vg-panel__tag', key: 'color-right' }, color === 'transparent' ? translate('panel.transparent') : color.toUpperCase()),
-        ]),
-        h('div', { className: 'vg-panel__row vg-panel__row--glyphs', key: 'glyphs-row' }, [
-          h('span', { className: 'vg-panel__tag', key: 'glyphs-left' }, translate('panel.glyphSet')),
-          h('select', {
-            key: 'glyphs-select',
-            className: 'vg-panel__select',
-            value: glyphSet,
-            'aria-label': translate('panel.glyphSetAria'),
-            onChange: (event) => setGlyphs(event.target.value),
-          }, GLYPH_SETS.map((set) => h('option', {
-            key: set.id,
-            value: set.id,
-          }, translate(glyphLabelKey(set.id))))),
-        ]),
-        h('div', { className: 'vg-panel__row vg-panel__row--font', key: 'font-row' }, [
-          h('span', { className: 'vg-panel__tag', key: 'font-left' }, translate('panel.fontStyle')),
-          h('select', {
-            key: 'font-select',
-            className: 'vg-panel__select',
-            value: fontStyle,
-            'aria-label': translate('panel.fontStyleAria'),
-            onChange: (event) => setFont(event.target.value),
-          }, FONT_STYLES.map((style) => h('option', {
-            key: style.id,
-            value: style.id,
-          }, translate(fontLabelKey(style.id))))),
-        ]),
-        h('div', { className: 'vg-panel__row vg-panel__row--size', key: 'size-row' }, [
-          h('span', { className: 'vg-panel__tag vg-panel__tag--wide', key: 'size-left' }, translate('panel.size') + ' ' + size + ' px'),
-          h('input', {
-            key: 'size-range',
-            className: 'vg-panel__range',
-            type: 'range',
-            min: MIN_SIZE,
-            max: MAX_SIZE,
-            step: 1,
-            value: size,
-            'aria-label': translate('panel.sizeAria'),
-            onChange: (event) => setSize(event.target.value),
-          }),
         ]),
         h('div', { className: 'vg-panel__row vg-panel__row--toggle', key: 'whale-row' }, [
           h('input', {

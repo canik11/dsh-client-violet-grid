@@ -18,5 +18,13 @@ const missing = [
 console.log('glyph sets', glyphIds.length, glyphIds.join(','));
 console.log('fonts', fontIds.length, fontIds.join(','));
 console.log('duplicate glyph ids', dupes.length ? dupes.join(',') : 'none');
+const dupChars = glyphSetBlock[1].split(/\r?\n/).filter((line) => /id: '[a-zA-Z]+', glyphs:/.test(line)).map((line) => {
+  const name = line.match(/id: '([a-zA-Z]+)'/)[1];
+  const text = [...line.match(/glyphs: '([^']*)'/)[1]];
+  const seen = new Set();
+  const dup = [...new Set(text.filter((c) => seen.has(c) || !seen.add(c)))];
+  return dup.length ? name + '=' + JSON.stringify(dup.join('')) + '(' + text.length + ')' : null;
+}).filter(Boolean);
+console.log('duplicate characters', dupChars.length ? dupChars.join(' ') : 'none');
 console.log('missing labels', missing.length ? missing.join(',') : 'none');
 console.log('outline plumbing', ['fontOutlineById', 'context.strokeText', 'this.outline ='].every((s) => client.includes(s)));
