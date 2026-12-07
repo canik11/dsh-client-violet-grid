@@ -42,7 +42,7 @@ dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 
 ## 设计来源
 
-背景的绘制思路参考了开源项目 `obsidian-prism` 的字符场与 `quiz-lab` 里的 2D Canvas 移植实现，但本插件的绘制方式、配色、方格与字符的混合规则、设置面板和 DSH 主题变量映射都是独立编写的。
+背景的绘制思路参考了开源项目[ `obsidian-prism`](https://github.com/RMvdesi/obsidian-prism.git) 的字符场，但本插件的绘制方式、配色、方格与字符的混合规则、设置面板和 DSH 主题变量映射都是独立编写的。
 
 ## License
 
