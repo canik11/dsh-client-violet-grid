@@ -6,8 +6,8 @@ const glyphSetBlock = client.match(/const GLYPH_SETS = \[([\s\S]*?)\n    \];/);
 const fontBlock = client.match(/const FONT_STYLES = \[([\s\S]*?)\n    \];/);
 if (!glyphSetBlock) throw new Error('GLYPH_SETS block not found');
 if (!fontBlock) throw new Error('FONT_STYLES block not found');
-const glyphIds = [...glyphSetBlock[1].matchAll(/id: '([a-z]+)'/g)].map((m) => m[1]);
-const fontIds = [...fontBlock[1].matchAll(/id: '([a-z]+)'/g)].map((m) => m[1]);
+const glyphIds = [...glyphSetBlock[1].matchAll(/id: '([a-zA-Z]+)'/g)].map((m) => m[1]);
+const fontIds = [...fontBlock[1].matchAll(/id: '([a-zA-Z]+)'/g)].map((m) => m[1]);
 const label = (prefix, id) => 'panel.' + prefix + id[0].toUpperCase() + id.slice(1);
 const dupes = glyphIds.filter((id, index) => glyphIds.indexOf(id) !== index);
 const missing = [
