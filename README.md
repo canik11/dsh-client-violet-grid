@@ -12,6 +12,8 @@ dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 
 也可以从市场安装：`dshmarket` → 主题 Tab / 插件页搜索「暗紫数码方格」。
 
+需要 DSH `>=0.2.3`：桌宠贴图由 Host 侧的 HTTP 路由提供，该路由会先向宿主的 `connection.requestRejection` 询问准入（Host/Origin 校验 + 浏览器登录凭据），`connection` 服务从 0.2.3 起才提供。
+
 ## 功能
 
 - **主题背景**：纯 Canvas 绘制，无图片、无网络请求；方格与字符比例、流动速度、帧率（20–60 fps）、执行倍数各有滑杆，默认 50% / 100% / 30 fps / ×1.0，设置存 `localStorage`（`dsh.violet-grid.v1`）。
@@ -25,7 +27,7 @@ dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.js` | Host 侧入口，注册 `/plugins/dsh-client-violet-grid/assets/*` 静态资源路由 |
+| `index.js` | Host 侧入口，注册 `/plugins/dsh-client-violet-grid/assets/*` 静态资源路由（先经宿主 `connection.requestRejection` 准入） |
 | `client.js` | 主题的全部逻辑：颜色变量、Canvas 背景、滑杆面板、鲸鱼桌宠 |
 | `assets/` | 桌宠贴图（`whale-work.png`、`whale-sleep.png`）与动画图集 |
 | `cordis.patch.yml` | 把本 bundle 注册进 DSH 的配置补丁 |

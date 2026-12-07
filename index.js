@@ -11,8 +11,18 @@ const ASSET_FILES = {
 
 export const inject = ["webServer"];
 
+/** Only the trust fence is consumed here, so it is typed locally instead of importing the browser package. */
+function connectionOf(ctx) {
+  return typeof ctx.connection === "object" && ctx.connection !== null ? ctx.connection : undefined;
+}
+
+/** Rejection status for a request that failed the Host/Origin fence or browser authentication. */
+function rejectionOf(ctx, request) {
+  return connectionOf(ctx)?.requestRejection(request);
+}
+
 export function apply(ctx) {
-  const directory = fileURLToPath(new URL("../assets/", import.meta.url));
+  const directory = fileURLToPath(new URL("./assets/", import.meta.url));
 
   ctx.effect(() => {
     const handlers = Object.entries(ASSET_FILES).map(([name, type]) =>
@@ -20,6 +30,14 @@ export function apply(ctx) {
         kind: "exact",
         path: ASSET_PREFIX + name,
         handler: (request, response) => {
+          // The host's Connection service owns Host/Origin checks and the browser login cookie;
+          // asking it first keeps these sprites behind the same fence as every other route.
+          const rejection = rejectionOf(ctx, request);
+          if (rejection !== undefined) {
+            response.writeHead(rejection, { "Content-Length": "0" });
+            response.end();
+            return;
+          }
           const method = request.method ?? "GET";
           if (method !== "GET" && method !== "HEAD") {
             response.writeHead(405, { Allow: "GET, HEAD", "Content-Length": "0" });

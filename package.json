@@ -1,8 +1,11 @@
 {
   "name": "@local/dsh-client-violet-grid",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Violet Grid: a deep-violet digital theme with a mix of small squares and hex glyphs.",
+  "engines": {
+    "dsh": ">=0.2.3"
+  },
   "type": "module",
   "exports": {
     ".": "./index.js",
