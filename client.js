@@ -42,6 +42,18 @@ window.__ModuleLoader__.load({
       { id: 'katakana', glyphs: 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン' },
       { id: 'symbols', glyphs: '!<>-_\\/[]{}—=+*^?#$%&@~' },
       { id: 'braille', glyphs: '⠁⠂⠄⡀⠈⠐⠠⢀⠃⠅⠘⠨⠊⠑⠡⢈' },
+      { id: 'math', glyphs: '∀∂∃∅∇∈∉∋∏∑−∗√∝∞∠∧∨∩∪∫∬∴∵≡≢≤≥≠≈' },
+      { id: 'alchemy', glyphs: '☉☽☿♀♁♂♃♄♅♆♇' },
+      { id: 'stars', glyphs: '✶✷✸✹✺✻✼❂❉❋✵✱✦✧⋆✩✪✫✬✭' },
+      { id: 'arrows', glyphs: '←↑→↓↔↕↖↗↘↙↚↛↜↝↞↠↢↣⇐⇑⇒⇓⇔⇗⇘⇙⇚⇛⇜⇝' },
+      { id: 'runes', glyphs: 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ' },
+      { id: 'cards', glyphs: '♠♣♥♦♤♧♡♢' },
+      { id: 'notes', glyphs: '♪♫♬♩' },
+      { id: 'music', glyphs: '𝄞𝄢𝄡𝄪𝄫♭♮♯' },
+      { id: 'chess', glyphs: '♔♕♖♗♘♙♚♛♜♝♞♟' },
+      { id: 'greek', glyphs: 'αβγδεζηθικλμνξοπρστυφχψωΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ' },
+      { id: 'cyrillic', glyphs: 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЯ' },
+      { id: 'picto', glyphs: '☠☯☸⚓⚔⚡⚙⚛⛧✂✈✎✆✉✿❀❄❆❖❘❙❚' },
     ];
     const GLYPH_IDS = GLYPH_SETS.map((set) => set.id);
 
@@ -62,15 +74,21 @@ window.__ModuleLoader__.load({
     const DEFAULT_FONT = 'mono';
     const FONT_STYLES = [
       { id: 'mono', font: '600 20px "Cascadia Code", "Consolas", "MS Gothic", "Segoe UI Symbol", monospace' },
-      { id: 'italic', font: 'italic 600 20px "Cascadia Code", "Consolas", "MS Gothic", "Segoe UI Symbol", monospace' },
-      { id: 'script', font: '600 20px "Segoe Script", "Ink Free", "Brush Script MT", cursive' },
-      { id: 'flourish', font: 'italic 600 22px "Gabriola", "Palatino Linotype", Georgia, serif' },
-      { id: 'black', font: '900 19px "Arial Black", "Haettenschweiler", Impact, sans-serif' },
+      { id: 'italic', font: 'italic 700 22px "Segoe UI Black", "Arial Black", "Cascadia Code", monospace', outline: true },
+      { id: 'script', font: '600 22px "Segoe Script", "Ink Free", "Brush Script MT", cursive' },
+      { id: 'flourish', font: 'italic 600 24px "Gabriola", "Monotype Corsiva", "Palatino Linotype", serif' },
+      { id: 'corsiva', font: 'italic 600 21px "Monotype Corsiva", "Segoe Script", "Brush Script MT", cursive' },
+      { id: 'broadway', font: '400 20px "Broadway", "Segoe UI Black", "Arial Black", Impact, sans-serif' },
+      { id: 'black', font: '900 19px "Segoe UI Black", "Arial Black", "Haettenschweiler", sans-serif' },
       { id: 'impact', font: '400 21px Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif' },
-      { id: 'serif', font: '600 20px Georgia, "Palatino Linotype", "Times New Roman", serif' },
-      { id: 'comic', font: '700 20px "Comic Sans MS", "Segoe Print", cursive' },
-      { id: 'kai', font: '600 21px "KaiTi", "STKaiti", "Kaiti SC", "SimSun", serif' },
-      { id: 'xingkai', font: '600 22px "STXingkai", "KaiTi", "Segoe Script", cursive' },
+      { id: 'stencil', font: '700 20px "Stencil", "Broadway", "Copperplate Gothic Bold", Georgia, serif' },
+      { id: 'comic', font: '700 21px "Comic Sans MS", "Segoe Print", cursive' },
+      { id: 'hand', font: '600 21px "Hand", "Ink Free", "Segoe Print", "Segoe Script", cursive' },
+      { id: 'brush', font: '600 22px "Brush Script MT", "Segoe Script", cursive' },
+      { id: 'decorative', font: '700 20px "Algerian", "Copperplate Gothic Bold", "Palatino Linotype", serif' },
+      { id: 'bodoni', font: 'italic 700 21px "Bodoni MT", "Baskerville Old Face", Georgia, serif' },
+      { id: 'bookman', font: '900 19px "Bookman Old Style", Georgia, serif' },
+      { id: 'xingkai', font: '600 24px "STXingkai", "Segoe Script", "Segoe Print", cursive' },
     ];
     const FONT_IDS = FONT_STYLES.map((style) => style.id);
 
@@ -79,6 +97,13 @@ window.__ModuleLoader__.load({
         if (FONT_STYLES[index].id === id) return FONT_STYLES[index].font;
       }
       return FONT_STYLES[0].font;
+    }
+
+    function fontOutlineById(id) {
+      for (let index = 0; index < FONT_STYLES.length; index += 1) {
+        if (FONT_STYLES[index].id === id) return FONT_STYLES[index].outline === true;
+      }
+      return false;
     }
 
     function fontLabelKey(id) {
@@ -150,18 +175,36 @@ window.__ModuleLoader__.load({
         'panel.glyphKatakana': '片假名',
         'panel.glyphSymbols': '符号',
         'panel.glyphBraille': '盲文',
+        'panel.glyphMath': '数学符号',
+        'panel.glyphAlchemy': '炼金符',
+        'panel.glyphStars': '星芒',
+        'panel.glyphArrows': '箭头',
+        'panel.glyphRunes': '卢恩符文',
+        'panel.glyphCards': '扑克花色',
+        'panel.glyphNotes': '音符',
+        'panel.glyphMusic': '乐谱记号',
+        'panel.glyphChess': '国际象棋',
+        'panel.glyphGreek': '希腊字母',
+        'panel.glyphCyrillic': '西里尔字母',
+        'panel.glyphPicto': '图符',
         'panel.fontStyle': '字体样式',
         'panel.fontStyleAria': '背景字符的字体样式',
         'panel.fontMono': '数码等宽',
         'panel.fontItalic': '斜体',
         'panel.fontScript': '手写体',
-        'panel.fontFlourish': '花体',
+        'panel.fontFlourish': '花体 Gabriola',
+        'panel.fontCorsiva': '花体 Corsiva',
+        'panel.fontBroadway': '装饰 Broadway',
         'panel.fontBlack': '极粗黑体',
         'panel.fontImpact': '窄体冲击',
-        'panel.fontSerif': '衬线',
+        'panel.fontStencil': '镂空模板',
         'panel.fontComic': '圆润手账',
-        'panel.fontKai': '楷体',
-        'panel.fontXingkai': '行楷书法',
+        'panel.fontHand': '歪扭手写',
+        'panel.fontBrush': '毛笔刷字',
+        'panel.fontDecorative': '异域装饰',
+        'panel.fontBodoni': '夸张衬线',
+        'panel.fontBookman': '厚重书脊',
+        'panel.fontXingkai': '狂草书法',
       },
       en: {
         'panel.title': 'Violet Grid',
@@ -190,18 +233,36 @@ window.__ModuleLoader__.load({
         'panel.glyphKatakana': 'Katakana',
         'panel.glyphSymbols': 'Symbols',
         'panel.glyphBraille': 'Braille',
+        'panel.glyphMath': 'Math',
+        'panel.glyphAlchemy': 'Alchemy',
+        'panel.glyphStars': 'Stars',
+        'panel.glyphArrows': 'Arrows',
+        'panel.glyphRunes': 'Runes',
+        'panel.glyphCards': 'Card suits',
+        'panel.glyphNotes': 'Notes',
+        'panel.glyphMusic': 'Music symbols',
+        'panel.glyphChess': 'Chess',
+        'panel.glyphGreek': 'Greek',
+        'panel.glyphCyrillic': 'Cyrillic',
+        'panel.glyphPicto': 'Pictographs',
         'panel.fontStyle': 'Typeface',
         'panel.fontStyleAria': 'Typeface for the backdrop glyphs',
         'panel.fontMono': 'Digital mono',
         'panel.fontItalic': 'Italic',
         'panel.fontScript': 'Script',
-        'panel.fontFlourish': 'Flourish',
+        'panel.fontFlourish': 'Flourish Gabriola',
+        'panel.fontCorsiva': 'Flourish Corsiva',
+        'panel.fontBroadway': 'Deco Broadway',
         'panel.fontBlack': 'Heavy black',
         'panel.fontImpact': 'Impact',
-        'panel.fontSerif': 'Serif',
+        'panel.fontStencil': 'Stencil',
         'panel.fontComic': 'Handwritten round',
-        'panel.fontKai': 'Kai',
-        'panel.fontXingkai': 'Xingkai brush',
+        'panel.fontHand': 'Crooked hand',
+        'panel.fontBrush': 'Brush stroke',
+        'panel.fontDecorative': 'Exotic',
+        'panel.fontBodoni': 'Dramatic serif',
+        'panel.fontBookman': 'Heavy book',
+        'panel.fontXingkai': 'Wild calligraphy',
       },
     };
 
@@ -690,7 +751,7 @@ window.__ModuleLoader__.load({
         + noise2(x * 4.37 + 11.71, y * 4.37 + 5.93) * 0.15;
     }
 
-    function makeGlyphSprite(glyph, fill, font) {
+    function makeGlyphSprite(glyph, fill, font, outline) {
       const canvas = document.createElement('canvas');
       canvas.width = SPRITE;
       canvas.height = SPRITE;
@@ -698,17 +759,24 @@ window.__ModuleLoader__.load({
       context.font = font;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
+      if (outline) {
+        // Hollow stamps: stroke only, so italic reads as an engraved glyph.
+        context.lineWidth = 2.4;
+        context.strokeStyle = fill;
+        context.strokeText(glyph, SPRITE / 2, SPRITE / 2 + 0.5);
+        return canvas;
+      }
       context.fillStyle = fill;
       context.fillText(glyph, SPRITE / 2, SPRITE / 2 + 0.5);
       return canvas;
     }
 
-    function buildGlyphAtlas(palette, glyphs, font) {
+    function buildGlyphAtlas(palette, glyphs, font, outline) {
       const atlas = { base: [], hot: [] };
       for (let index = 0; index < glyphs.length; index += 1) {
         const glyph = glyphs.charAt(index);
-        atlas.base.push(makeGlyphSprite(glyph, palette.ink, font));
-        atlas.hot.push(makeGlyphSprite(glyph, palette.hot, font));
+        atlas.base.push(makeGlyphSprite(glyph, palette.ink, font, outline));
+        atlas.hot.push(makeGlyphSprite(glyph, palette.hot, font, outline));
       }
       return atlas;
     }
@@ -738,7 +806,8 @@ window.__ModuleLoader__.load({
         this.palette = makePalette(state.color);
         this.glyphs = glyphSetById(state.glyphs).glyphs;
         this.font = fontById(state.font);
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
+        this.outline = fontOutlineById(state.font);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
         this.ratio = state.ratio;
         this.setFrameRate(state.fps);
         this.pointer = { x: -9999, y: -9999, active: false };
@@ -793,7 +862,7 @@ window.__ModuleLoader__.load({
 
       setColor(color) {
         this.palette = makePalette(color);
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
         if (this.reduced) this.draw(performance.now());
       }
 
@@ -801,7 +870,7 @@ window.__ModuleLoader__.load({
         const glyphs = glyphSetById(id).glyphs;
         if (glyphs === this.glyphs) return;
         this.glyphs = glyphs;
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
         // Cell indices point into the atlas, so the field is reassigned with the
         // new glyph count; the spawn/fall state is derived per frame anyway.
         if (this.width >= 2 && this.height >= 2) this.buildCells();
@@ -812,7 +881,8 @@ window.__ModuleLoader__.load({
         const font = fontById(id);
         if (font === this.font) return;
         this.font = font;
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font);
+        this.outline = fontOutlineById(id);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
         if (this.reduced) this.draw(performance.now());
       }
 

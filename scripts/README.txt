@@ -1,0 +1,21 @@
+violet-grid 主题插件的辅助脚本说明
+
+脚本都用 Node 运行，工作目录是 dsh-client-violet-grid 根目录。
+注意：client.js 是 CRLF + UTF-8，不要用 PowerShell 的 Get-Content/Set-Content 去改它，
+会破坏编码；这些脚本都用 readFileSync/writeFileSync(..., 'utf8')。
+
+1. expand-glyphs-fonts.mjs
+   一次性补丁脚本：把 GLYPH_SETS 从 5 套扩充到 17 套、把 FONT_STYLES 换成 16 种花哨字体，
+   同步补上中英文案（panel.glyph* / panel.font*），并给字形精灵加空心描边支持
+   （makeGlyphSprite / buildGlyphAtlas 增加 outline 参数，Renderer 增加 this.outline）。
+   每个替换都是「必须命中且只命中一次」，找不到锚点会直接抛错，不会写坏文件。
+   已经执行过一次；client.js 后续如果被手工改动，再运行会因锚点缺失报错，属正常。
+
+2. _diag.mjs
+   只读自检：打印当前字符集 id、字体 id，检查下拉选项有没有缺失的中英文案、
+   字符集 id 有没有重复、空心描边相关代码有没有接上。改完 client.js 后跑一下即可。
+
+常用命令：
+   node scripts/expand-glyphs-fonts.mjs
+   node --check client.js
+   node scripts/_diag.mjs
