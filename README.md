@@ -34,13 +34,8 @@ dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 | `locale/*.json` | 插件列表里的标题与描述 |
 | `docs/DETAIL.md` | 插件详情页用的一行图片文档 |
 | `docs/preview.svg` | 详情页展示图（640×300，内嵌桌宠贴图） |
-| `preview/index.html` | 独立预览页（不依赖 DSH） |
 | `scripts/` | 上架前自检脚本，见 [`scripts/README.md`](scripts/README.md) |
 | `docs/MARKET-SUBMIT.md` | 上架 dshmarkt（awesome-dsh-plugin 条目）的操作手册 |
-
-## 本地预览
-
-用浏览器直接打开 [`preview/index.html`](preview/index.html)，拖动滑杆即可看到与插件一致的绘制效果；鼠标移到画面上能看到「挤开」效果。勾选「模拟 agent 忙碌」并选择思考强度、移动「执行倍数」和「帧率」滑杆可以预览忙碌模式与性能设置；鲸鱼可以用鼠标按住拖到任意位置。
 
 ## 设计来源
 

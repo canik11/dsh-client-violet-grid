@@ -185,7 +185,7 @@ window.__ModuleLoader__.load({
         'panel.nav': '暗紫数码方格',
         'panel.whale': '显示鲸鱼桌宠',
         'panel.whaleAria': '在输入框上方显示鲸鱼桌宠',
-        'panel.hint': '改动即时生效，并保存在本机浏览器里。执行任务时的实际加速 = 思考强度系数（off×1、low×1.5、high×2、max×2.5）× 执行倍数。帧率越高越流畅也越费电。',
+        'panel.hint': '改动即时生效，并保存在本机浏览器里。执行任务时的实际加速 = 思考强度系数（off×1、low×1.5、high×2、max×2.5）× 执行倍数。帧率越高越流畅也越费电。在页面任意位置点击，鲸鱼就会从鼠标处跃出，同屏最多 3 条。',
         'panel.reset': '恢复默认',
         'panel.boost': '执行倍数',
         'panel.boostAria': '执行任务时的加速倍数',
@@ -246,7 +246,7 @@ window.__ModuleLoader__.load({
         'panel.nav': 'Violet Grid',
         'panel.whale': 'Show whale desk pet',
         'panel.whaleAria': 'Show the whale above the composer',
-        'panel.hint': 'Changes apply immediately and are saved in this browser. While a task runs the field speeds up by the reasoning-effort factor (off×1, low×1.5, high×2, max×2.5) times the running multiplier. Higher frame rates look smoother and cost more power.',
+        'panel.hint': 'Changes apply immediately and are saved in this browser. While a task runs the field speeds up by the reasoning-effort factor (off×1, low×1.5, high×2, max×2.5) times the running multiplier. Higher frame rates look smoother and cost more power. Click anywhere: a whale leaps out of the pointer, up to three at a time.',
         'panel.reset': 'Reset',
         'panel.boost': 'Running multiplier',
         'panel.boostAria': 'Extra acceleration while a task is running',
@@ -1633,7 +1633,9 @@ window.__ModuleLoader__.load({
     // The official "breach" leap: a 137-frame orca atlas lifted from the
     // dsh-client-ui-brand-official home whale, played over the whole window.
     const LEAP_ATLAS = { width: 192, height: 108, columns: 12, frames: 137 };
-    const LEAP_DURATION = 3400;
+    // One whale leaping out of every click; three at most at a time.
+    const LEAP_DURATION = 2400;
+    const MAX_LEAPS = 3;
     const LEAP_COLOR = { r: 108, g: 86, b: 158 };
     let leapPixels = null;
     let leapLoading = null;
@@ -1676,10 +1678,10 @@ window.__ModuleLoader__.load({
         const tmpContext = tmp.getContext('2d');
         if (tmpContext === null) return undefined;
         const frameImage = tmpContext.createImageData(LEAP_ATLAS.width, LEAP_ATLAS.height);
+        const stride = LEAP_ATLAS.width * LEAP_ATLAS.columns;
+        const leaps = [];
         let pixels = null;
-        let startedAt = 0;
         let frameId = 0;
-        let timer = 0;
         let lastPaint = 0;
         let stopped = false;
 
@@ -1704,57 +1706,69 @@ window.__ModuleLoader__.load({
           const height = window.innerHeight;
           context.clearRect(0, 0, width, height);
           if (pixels === null) return;
-          const progress = (now - startedAt) / LEAP_DURATION;
-          if (progress >= 1) return;
-          const index = Math.min(LEAP_ATLAS.frames - 1, Math.floor(progress * LEAP_ATLAS.frames));
-          const offsetX = (index % LEAP_ATLAS.columns) * LEAP_ATLAS.width;
-          const offsetY = Math.floor(index / LEAP_ATLAS.columns) * LEAP_ATLAS.height;
-          const stride = LEAP_ATLAS.width * LEAP_ATLAS.columns;
-          const fade = Math.min(1, progress * 15, (1 - progress) * 10);
-          const out = frameImage.data;
-          for (let y = 0; y < LEAP_ATLAS.height; y++) {
-            for (let x = 0; x < LEAP_ATLAS.width; x++) {
-              const offset = ((offsetY + y) * stride + offsetX + x) * 4;
-              const alpha = pixels[offset + 1] / 255;
-              const target = (y * LEAP_ATLAS.width + x) * 4;
-              const shade = 0.58 + 0.42 * (pixels[offset] / 255);
-              out[target] = Math.round(LEAP_COLOR.r * shade);
-              out[target + 1] = Math.round(LEAP_COLOR.g * shade);
-              out[target + 2] = Math.round(LEAP_COLOR.b * shade);
-              out[target + 3] = Math.round(alpha * fade * 0.36 * 255);
-            }
+          for (let i = leaps.length - 1; i >= 0; i--) {
+            if ((now - leaps[i].startedAt) / LEAP_DURATION >= 1) leaps.splice(i, 1);
           }
-          tmpContext.putImageData(frameImage, 0, 0);
-          const sceneWidth = Math.min(Math.max(width * 0.5, 420), height * 0.9, 760);
-          const sceneHeight = sceneWidth * LEAP_ATLAS.height / LEAP_ATLAS.width;
-          const left = (width - sceneWidth) / 2;
-          const top = height * 0.46 - sceneHeight / 2;
+          if (leaps.length === 0) return;
           context.imageSmoothingEnabled = false;
-          context.drawImage(tmp, left, top, sceneWidth, sceneHeight);
+          const sceneWidth = clamp(Math.min(width, height) * 0.34, 220, 420);
+          const sceneHeight = sceneWidth * LEAP_ATLAS.height / LEAP_ATLAS.width;
+          for (let i = 0; i < leaps.length; i++) {
+            const leap = leaps[i];
+            const progress = (now - leap.startedAt) / LEAP_DURATION;
+            const index = Math.min(LEAP_ATLAS.frames - 1, Math.floor(progress * LEAP_ATLAS.frames));
+            const offsetX = (index % LEAP_ATLAS.columns) * LEAP_ATLAS.width;
+            const offsetY = Math.floor(index / LEAP_ATLAS.columns) * LEAP_ATLAS.height;
+            const fade = Math.min(1, progress * 15, (1 - progress) * 10);
+            const out = frameImage.data;
+            for (let y = 0; y < LEAP_ATLAS.height; y++) {
+              for (let x = 0; x < LEAP_ATLAS.width; x++) {
+                const offset = ((offsetY + y) * stride + offsetX + x) * 4;
+                const alpha = pixels[offset + 1] / 255;
+                const target = (y * LEAP_ATLAS.width + x) * 4;
+                const shade = 0.58 + 0.42 * (pixels[offset] / 255);
+                out[target] = Math.round(LEAP_COLOR.r * shade);
+                out[target + 1] = Math.round(LEAP_COLOR.g * shade);
+                out[target + 2] = Math.round(LEAP_COLOR.b * shade);
+                out[target + 3] = Math.round(alpha * fade * 0.52 * 255);
+              }
+            }
+            tmpContext.putImageData(frameImage, 0, 0);
+            const left = clamp(leap.x - sceneWidth / 2, 8, Math.max(8, width - sceneWidth - 8));
+            const top = clamp(leap.y - sceneHeight / 2, 8, Math.max(8, height - sceneHeight - 8));
+            context.drawImage(tmp, left + (leap.flip ? sceneWidth : 0), top, leap.flip ? -sceneWidth : sceneWidth, sceneHeight);
+          }
           frameId = window.requestAnimationFrame(render);
         };
 
-        const play = () => {
+        const spawn = (x, y) => {
           if (stopped || reduced || pixels === null) return;
-          startedAt = performance.now();
+          // The oldest whale gives way once three are on screen.
+          if (leaps.length >= MAX_LEAPS) leaps.shift();
+          leaps.push({
+            x,
+            y,
+            startedAt: performance.now(),
+            flip: x > window.innerWidth / 2,
+          });
           if (frameId === 0) frameId = window.requestAnimationFrame(render);
         };
 
-        const loop = () => {
-          play();
-          timer = window.setTimeout(loop, 10000);
+        const onPointerDown = (event) => {
+          if (event.button !== 0) return;
+          spawn(event.clientX, event.clientY);
         };
+        window.addEventListener('pointerdown', onPointerDown, true);
 
         loadLeapPixels().then((data) => {
           if (stopped) return;
           pixels = data;
-          if (pixels !== null) timer = window.setTimeout(loop, 1400);
         });
 
         return () => {
           stopped = true;
           window.removeEventListener('resize', resize);
-          window.clearTimeout(timer);
+          window.removeEventListener('pointerdown', onPointerDown, true);
           if (frameId !== 0) window.cancelAnimationFrame(frameId);
         };
       }, []);
