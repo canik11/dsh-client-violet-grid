@@ -30,6 +30,11 @@ window.__ModuleLoader__.load({
     const DEFAULT_FPS = 30;
     const MIN_FPS = 20;
     const MAX_FPS = 60;
+    // Backdrop glyph size: the cell pitch and the stamped sprite share one scale,
+    // so the field stays aligned and only the density of the grid changes.
+    const DEFAULT_SIZE = 24;
+    const MIN_SIZE = 16;
+    const MAX_SIZE = 40;
     // How much the field speeds up while the agent is thinking, per effort level.
     // It is scaled by the running multiplier the user picks in the panel.
     const EFFORT_FACTOR = { off: 1, low: 1.5, high: 2, max: 2.5 };
@@ -48,11 +53,12 @@ window.__ModuleLoader__.load({
       { id: 'japaneseKana', glyphs: 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもらりるれろわをん' },
       { id: 'runes', glyphs: 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ' },
       { id: 'hebrew', glyphs: 'אבגדהוזחטיכלמנסעפצקרשת' },
-      { id: 'notes', glyphs: '♪♫♬♩' },
+      { id: 'tibetan', glyphs: 'ཀཁགངཅཆཇཉཏཐདནཔཕབམཙཚཛཝཞཟའཡརལཤསཧཨ' },
       { id: 'thai', glyphs: 'กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮ' },
       { id: 'koreanHanja', glyphs: '永世天地日月山水火木金石人心先國土河文書言語時間空學' },
       { id: 'greek', glyphs: 'αβγδεζηθικλμνξοπρστυφχψωΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ' },
       { id: 'russian', glyphs: 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя' },
+      { id: 'georgian', glyphs: 'აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰ' },
       { id: 'chineseSimple', glyphs: '的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题党程展五果料象员革位入常文总次品式活设及管特件长求老头基资边流路级少图山统接知较将组见计别她手角期根论运农指几九区强放决西被干做必战先回则任取据处队南给色光门即保治北造百规热领七海口东导器压志世金增争济阶油思术极交受联什认六共权收证改清己美再采转更单风切打白教速花带安场身车例真务具万每目至达走积示议声报斗完类八离华名确才科张信马节话米整空元况今集温传土许步群广石记需段研界拉林律叫且究观越织装影算低持音众书布复容儿须际商非验连断深难近矿千周委素技备半办青省列习响约支般史感劳便团往酸历市克何除消构府称太准精值号率族维划选标写存候毛亲快效斯院查江型眼王按格养易置派层片始却专状育厂京识适属圆包火住调满县局照参红细引听该铁价严龙飞' },
     ];
     const GLYPH_IDS = GLYPH_SETS.map((set) => set.id);
@@ -68,35 +74,35 @@ window.__ModuleLoader__.load({
       return 'panel.glyph' + id.charAt(0).toUpperCase() + id.slice(1);
     }
 
-    // Type treatments for the stamps. Every entry is a full CSS font shorthand
-    // with a fallback chain, so a missing family degrades instead of blanking.
-    // Sizes stay near 20px so a glyph fits the 32px sprite box.
+    // Type treatments for the stamps. Each entry is a fixed family stack plus the
+    // prefix/weight; the pixel size comes from the size slider, so the same style
+    // scales with the grid instead of snapping to a hard-coded size.
     const DEFAULT_FONT = 'mono';
     const FONT_STYLES = [
-      { id: 'mono', font: '600 20px "Cascadia Code", "Consolas", "MS Gothic", "Segoe UI Symbol", monospace' },
-      { id: 'italic', font: 'italic 700 22px "Segoe UI Black", "Arial Black", "Cascadia Code", monospace', outline: true },
-      { id: 'script', font: '600 22px "Segoe Script", "Ink Free", "Brush Script MT", cursive' },
-      { id: 'flourish', font: 'italic 600 24px "Gabriola", "Monotype Corsiva", "Palatino Linotype", serif' },
-      { id: 'corsiva', font: 'italic 600 21px "Monotype Corsiva", "Segoe Script", "Brush Script MT", cursive' },
-      { id: 'broadway', font: '400 20px "Broadway", "Segoe UI Black", "Arial Black", Impact, sans-serif' },
-      { id: 'black', font: '900 19px "Segoe UI Black", "Arial Black", "Haettenschweiler", sans-serif' },
-      { id: 'impact', font: '400 21px Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif' },
-      { id: 'stencil', font: '700 20px "Stencil", "Broadway", "Copperplate Gothic Bold", Georgia, serif' },
-      { id: 'comic', font: '700 21px "Comic Sans MS", "Segoe Print", cursive' },
-      { id: 'hand', font: '600 21px "Hand", "Ink Free", "Segoe Print", "Segoe Script", cursive' },
-      { id: 'brush', font: '600 22px "Brush Script MT", "Segoe Script", cursive' },
-      { id: 'decorative', font: '700 20px "Algerian", "Copperplate Gothic Bold", "Palatino Linotype", serif' },
-      { id: 'bodoni', font: 'italic 700 21px "Bodoni MT", "Baskerville Old Face", Georgia, serif' },
-      { id: 'bookman', font: '900 19px "Bookman Old Style", Georgia, serif' },
-      { id: 'xingkai', font: '600 24px "STXingkai", "Segoe Script", "Segoe Print", cursive' },
+      { id: 'mono', prefix: '', weight: '600', stack: '"Cascadia Code", "Consolas", "MS Gothic", "Segoe UI Symbol", monospace' },
+      { id: 'italic', prefix: 'italic', weight: '700', stack: '"Segoe UI Black", "Arial Black", "Cascadia Code", monospace', outline: true },
+      { id: 'script', prefix: '', weight: '600', stack: '"Segoe Script", "Ink Free", "Brush Script MT", cursive' },
+      { id: 'flourish', prefix: 'italic', weight: '600', stack: '"Gabriola", "Monotype Corsiva", "Palatino Linotype", serif' },
+      { id: 'corsiva', prefix: 'italic', weight: '600', stack: '"Monotype Corsiva", "Segoe Script", "Brush Script MT", cursive' },
+      { id: 'broadway', prefix: '', weight: '400', stack: '"Broadway", "Segoe UI Black", "Arial Black", Impact, sans-serif' },
+      { id: 'black', prefix: '', weight: '900', stack: '"Segoe UI Black", "Arial Black", "Haettenschweiler", sans-serif' },
+      { id: 'impact', prefix: '', weight: '400', stack: 'Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif' },
+      { id: 'stencil', prefix: '', weight: '700', stack: '"Stencil", "Broadway", "Copperplate Gothic Bold", Georgia, serif' },
+      { id: 'comic', prefix: '', weight: '700', stack: '"Comic Sans MS", "Segoe Print", cursive' },
+      { id: 'hand', prefix: '', weight: '600', stack: '"Hand", "Ink Free", "Segoe Print", "Segoe Script", cursive' },
+      { id: 'brush', prefix: '', weight: '600', stack: '"Brush Script MT", "Segoe Script", cursive' },
+      { id: 'decorative', prefix: '', weight: '700', stack: '"Algerian", "Copperplate Gothic Bold", "Palatino Linotype", serif' },
+      { id: 'bodoni', prefix: 'italic', weight: '700', stack: '"Bodoni MT", "Baskerville Old Face", Georgia, serif' },
+      { id: 'bookman', prefix: '', weight: '900', stack: '"Bookman Old Style", Georgia, serif' },
+      { id: 'xingkai', prefix: '', weight: '600', stack: '"STXingkai", "Segoe Script", "Segoe Print", cursive' },
     ];
     const FONT_IDS = FONT_STYLES.map((style) => style.id);
 
     function fontById(id) {
       for (let index = 0; index < FONT_STYLES.length; index += 1) {
-        if (FONT_STYLES[index].id === id) return FONT_STYLES[index].font;
+        if (FONT_STYLES[index].id === id) return FONT_STYLES[index];
       }
-      return FONT_STYLES[0].font;
+      return FONT_STYLES[0];
     }
 
     function fontOutlineById(id) {
@@ -104,6 +110,23 @@ window.__ModuleLoader__.load({
         if (FONT_STYLES[index].id === id) return FONT_STYLES[index].outline === true;
       }
       return false;
+    }
+
+    // The family stack stays fixed per style; only the pixel size follows the
+    // size slider, so a style never changes shape while scaling.
+    function fontStackOf(id) {
+      const style = fontById(id);
+      return typeof style.stack === 'string' ? style.stack : 'monospace';
+    }
+
+    function fontWeightOf(id) {
+      const style = fontById(id);
+      return style.weight === undefined ? 'normal' : style.weight;
+    }
+
+    function fontCssOf(id, size) {
+      const style = fontById(id);
+      return (style.prefix ? style.prefix + ' ' : '') + Math.round(size) + 'px ' + fontStackOf(id);
     }
 
     function fontLabelKey(id) {
@@ -170,6 +193,8 @@ window.__ModuleLoader__.load({
         'panel.fpsAria': '背景动画帧率',
         'panel.glyphSet': '字符集',
         'panel.glyphSetAria': '背景里显示的字符样式',
+        'panel.size': '大小',
+        'panel.sizeAria': '背景字符的字号',
         'panel.glyphHex': '十六进制',
         'panel.glyphBinary': '二进制',
         'panel.glyphKatakana': '片假名',
@@ -181,7 +206,8 @@ window.__ModuleLoader__.load({
         'panel.glyphJapaneseKana': '日文平假名',
         'panel.glyphRunes': '卢恩符文',
         'panel.glyphHebrew': '希伯来字母',
-        'panel.glyphNotes': '音符',
+        'panel.glyphTibetan': '藏文字母',
+        'panel.glyphGeorgian': '格鲁吉亚字母',
         'panel.glyphThai': '泰文字母',
         'panel.glyphKoreanHanja': '韩文汉字',
         'panel.glyphGreek': '希腊字母',
@@ -228,6 +254,8 @@ window.__ModuleLoader__.load({
         'panel.fpsAria': 'Backdrop animation frame rate',
         'panel.glyphSet': 'Glyph set',
         'panel.glyphSetAria': 'Which characters the backdrop shows',
+        'panel.size': 'Size',
+        'panel.sizeAria': 'Backdrop glyph size',
         'panel.glyphHex': 'Hex',
         'panel.glyphBinary': 'Binary',
         'panel.glyphKatakana': 'Katakana',
@@ -239,7 +267,8 @@ window.__ModuleLoader__.load({
         'panel.glyphJapaneseKana': 'Japanese kana',
         'panel.glyphRunes': 'Runes',
         'panel.glyphHebrew': 'Hebrew',
-        'panel.glyphNotes': 'Notes',
+        'panel.glyphTibetan': 'Tibetan',
+        'panel.glyphGeorgian': 'Georgian',
         'panel.glyphThai': 'Thai',
         'panel.glyphKoreanHanja': 'Hanja',
         'panel.glyphGreek': 'Greek',
@@ -583,6 +612,7 @@ window.__ModuleLoader__.load({
         const fpsValue = parsed === null ? NaN : Number(parsed.fps);
         const glyphsValue = parsed === null ? '' : String(parsed.glyphs || '');
         const fontValue = parsed === null ? '' : String(parsed.font || '');
+        const sizeValue = parsed === null ? NaN : Number(parsed.size);
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
@@ -592,9 +622,10 @@ window.__ModuleLoader__.load({
           fps: Number.isFinite(fpsValue) ? clamp(Math.round(fpsValue), MIN_FPS, MAX_FPS) : DEFAULT_FPS,
           glyphs: GLYPH_IDS.indexOf(glyphsValue) >= 0 ? glyphsValue : DEFAULT_GLYPHS,
           font: FONT_IDS.indexOf(fontValue) >= 0 ? fontValue : DEFAULT_FONT,
+          size: Number.isFinite(sizeValue) ? clamp(Math.round(sizeValue), MIN_SIZE, MAX_SIZE) : DEFAULT_SIZE,
         };
       } catch (error) {
-        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS, glyphs: DEFAULT_GLYPHS, font: DEFAULT_FONT };
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS, glyphs: DEFAULT_GLYPHS, font: DEFAULT_FONT, size: DEFAULT_SIZE };
       }
     }
 
@@ -608,6 +639,7 @@ window.__ModuleLoader__.load({
       fps: initial.fps,
       glyphs: initial.glyphs,
       font: initial.font,
+      size: initial.size,
     };
     const listeners = new Set();
 
@@ -627,6 +659,7 @@ window.__ModuleLoader__.load({
           fps: state.fps,
           glyphs: state.glyphs,
           font: state.font,
+          size: state.size,
         }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
@@ -636,7 +669,7 @@ window.__ModuleLoader__.load({
     function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps, state.glyphs, state.font);
+          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps, state.glyphs, state.font, state.size);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
@@ -707,13 +740,21 @@ window.__ModuleLoader__.load({
       emit();
     }
 
+    function setSize(next) {
+      const size = clamp(Math.round(Number(next)), MIN_SIZE, MAX_SIZE);
+      if (!Number.isFinite(size) || size === state.size) return;
+      state.size = size;
+      persist();
+      emit();
+    }
+
     /* ------------------------------------------------------------------ */
     /* field maths                                                         */
     /* ------------------------------------------------------------------ */
 
-    const CELL = 24;
+    // Fallback pitch before the first buildCells(); the size setting drives it.
+    const CELL = DEFAULT_SIZE;
     const TAU = Math.PI * 2;
-    const SPRITE = 32;
     const SQ_INK = 'rgb(148, 110, 216)';
     const SQ_HOT = 'rgb(214, 190, 255)';
     // 30 fps used to be the fixed cadence; the panel now picks the frame rate.
@@ -751,32 +792,38 @@ window.__ModuleLoader__.load({
         + noise2(x * 4.37 + 11.71, y * 4.37 + 5.93) * 0.15;
     }
 
-    function makeGlyphSprite(glyph, fill, font, outline) {
+    // Sprites are rasterised at the current cell size, so the size slider scales
+    // both the grid pitch and the stamped glyph instead of just the pitch.
+    function spriteBox(cell) {
+      return Math.max(32, Math.round(cell * 1.35));
+    }
+
+    function makeGlyphSprite(glyph, fill, font, outline, box) {
       const canvas = document.createElement('canvas');
-      canvas.width = SPRITE;
-      canvas.height = SPRITE;
+      canvas.width = box;
+      canvas.height = box;
       const context = canvas.getContext('2d');
       context.font = font;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       if (outline) {
         // Hollow stamps: stroke only, so italic reads as an engraved glyph.
-        context.lineWidth = 2.4;
+        context.lineWidth = Math.max(1.6, box * 0.075);
         context.strokeStyle = fill;
-        context.strokeText(glyph, SPRITE / 2, SPRITE / 2 + 0.5);
+        context.strokeText(glyph, box / 2, box / 2 + 0.5);
         return canvas;
       }
       context.fillStyle = fill;
-      context.fillText(glyph, SPRITE / 2, SPRITE / 2 + 0.5);
+      context.fillText(glyph, box / 2, box / 2 + 0.5);
       return canvas;
     }
 
-    function buildGlyphAtlas(palette, glyphs, font, outline) {
+    function buildGlyphAtlas(palette, glyphs, font, outline, box) {
       const atlas = { base: [], hot: [] };
       for (let index = 0; index < glyphs.length; index += 1) {
         const glyph = glyphs.charAt(index);
-        atlas.base.push(makeGlyphSprite(glyph, palette.ink, font, outline));
-        atlas.hot.push(makeGlyphSprite(glyph, palette.hot, font, outline));
+        atlas.base.push(makeGlyphSprite(glyph, palette.ink, font, outline, box));
+        atlas.hot.push(makeGlyphSprite(glyph, palette.hot, font, outline, box));
       }
       return atlas;
     }
@@ -805,9 +852,11 @@ window.__ModuleLoader__.load({
         this.cells = [];
         this.palette = makePalette(state.color);
         this.glyphs = glyphSetById(state.glyphs).glyphs;
-        this.font = fontById(state.font);
+        this.fontId = state.font;
         this.outline = fontOutlineById(state.font);
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
+        this.cell = state.size;
+        this.font = fontCssOf(this.fontId, this.cell * 0.84);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline, spriteBox(this.cell));
         this.ratio = state.ratio;
         this.setFrameRate(state.fps);
         this.pointer = { x: -9999, y: -9999, active: false };
@@ -862,7 +911,7 @@ window.__ModuleLoader__.load({
 
       setColor(color) {
         this.palette = makePalette(color);
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline, spriteBox(this.cell));
         if (this.reduced) this.draw(performance.now());
       }
 
@@ -870,7 +919,7 @@ window.__ModuleLoader__.load({
         const glyphs = glyphSetById(id).glyphs;
         if (glyphs === this.glyphs) return;
         this.glyphs = glyphs;
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline, spriteBox(this.cell));
         // Cell indices point into the atlas, so the field is reassigned with the
         // new glyph count; the spawn/fall state is derived per frame anyway.
         if (this.width >= 2 && this.height >= 2) this.buildCells();
@@ -878,11 +927,23 @@ window.__ModuleLoader__.load({
       }
 
       setFont(id) {
-        const font = fontById(id);
-        if (font === this.font) return;
-        this.font = font;
+        if (id === this.fontId) return;
+        this.fontId = id;
         this.outline = fontOutlineById(id);
-        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline);
+        this.font = fontCssOf(id, this.cell * 0.84);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline, spriteBox(this.cell));
+        if (this.reduced) this.draw(performance.now());
+      }
+
+      setSize(size) {
+        const next = clamp(Math.round(Number(size)), MIN_SIZE, MAX_SIZE);
+        if (!Number.isFinite(next) || next === this.cell) return;
+        // The grid pitch and the sprite box are the same scale, so a rebuild
+        // keeps every cell aligned to the new pitch.
+        this.cell = next;
+        this.font = fontCssOf(this.fontId, next * 0.84);
+        this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline, spriteBox(next));
+        if (this.width >= 2 && this.height >= 2) this.buildCells();
         if (this.reduced) this.draw(performance.now());
       }
 
@@ -906,21 +967,22 @@ window.__ModuleLoader__.load({
 
       buildCells() {
         const cells = [];
-        const columns = Math.ceil(this.width / CELL) + 1;
-        const rows = Math.ceil(this.height / CELL) + 1;
+        const cell = this.cell;
+        const columns = Math.ceil(this.width / cell) + 1;
+        const rows = Math.ceil(this.height / cell) + 1;
         for (let row = 0; row < rows; row += 1) {
           for (let column = 0; column < columns; column += 1) {
             cells.push({
-              x: column * CELL + CELL / 2,
-              y: row * CELL + CELL / 2,
+              x: column * cell + cell / 2,
+              y: row * cell + cell / 2,
               column,
               squareNoise: hash2(column, row, 11),
               hollow: hash2(column, row, 83) < 0.30,
-              sizeSquare: 4 + hash2(column, row, 23) * 4.4,
+              sizeSquare: cell * (0.17 + hash2(column, row, 23) * 0.18),
               alphaSeed: 0.10 + hash2(column, row, 31) * 0.44,
               hot: hash2(column, row, 43) > 0.92,
               glyph: Math.floor(hash2(column, row, 57) * this.glyphs.length),
-              sizeGlyph: 19 + hash2(column, row, 61) * 4.2,
+              sizeGlyph: cell * (0.80 + hash2(column, row, 61) * 0.17),
               phase: hash2(column, row, 67) * TAU,
               speed: 0.45 + hash2(column, row, 71) * 0.55,
               evolved: -1,
@@ -1088,7 +1150,7 @@ window.__ModuleLoader__.load({
         const pointer = this.pointer;
         const trail = this.trail;
         const atlas = this.atlas;
-        const span = this.rows * CELL;
+        const span = this.rows * this.cell;
         for (let index = 0; index < cells.length; index += 1) {
           const cell = cells[index];
           const baseX = cell.x;
@@ -1275,6 +1337,7 @@ window.__ModuleLoader__.load({
           this.renderer.ratio = state.ratio;
           this.renderer.setGlyphs(state.glyphs);
           this.renderer.setFont(state.font);
+          this.renderer.setSize(state.size);
           this.renderer.setColor(state.color);
           this.renderer.setFrameRate(state.fps);
           if (this.renderer.reduced) this.renderer.draw(performance.now());
@@ -1715,7 +1778,8 @@ window.__ModuleLoader__.load({
       const [fps, setLocalFps] = React.useState(state.fps);
       const [glyphSet, setLocalGlyphSet] = React.useState(state.glyphs);
       const [fontStyle, setLocalFontStyle] = React.useState(state.font);
-      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps, nextGlyphs, nextFont) => {
+      const [size, setLocalSize] = React.useState(state.size);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps, nextGlyphs, nextFont, nextSize) => {
         setLocalRatio(nextRatio);
         setLocalSpeed(nextSpeed);
         setLocalColor(nextColor);
@@ -1724,6 +1788,7 @@ window.__ModuleLoader__.load({
         setLocalFps(nextFps);
         setLocalGlyphSet(nextGlyphs);
         setLocalFontStyle(nextFont);
+        setLocalSize(nextSize);
       }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
@@ -1844,6 +1909,20 @@ window.__ModuleLoader__.load({
             value: style.id,
           }, translate(fontLabelKey(style.id))))),
         ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--size', key: 'size-row' }, [
+          h('span', { className: 'vg-panel__tag vg-panel__tag--wide', key: 'size-left' }, translate('panel.size') + ' ' + size + ' px'),
+          h('input', {
+            key: 'size-range',
+            className: 'vg-panel__range',
+            type: 'range',
+            min: MIN_SIZE,
+            max: MAX_SIZE,
+            step: 1,
+            value: size,
+            'aria-label': translate('panel.sizeAria'),
+            onChange: (event) => setSize(event.target.value),
+          }),
+        ]),
         h('div', { className: 'vg-panel__row vg-panel__row--toggle', key: 'whale-row' }, [
           h('input', {
             key: 'whale-toggle',
@@ -1868,6 +1947,7 @@ window.__ModuleLoader__.load({
               setFps(DEFAULT_FPS);
               setGlyphs(DEFAULT_GLYPHS);
               setFont(DEFAULT_FONT);
+              setSize(DEFAULT_SIZE);
             },
           }, translate('panel.reset')),
         ]),
@@ -1875,10 +1955,10 @@ window.__ModuleLoader__.load({
     }
 
     function VioletPanelIcon(props) {
-      const size = Number(props.size) > 0 ? Number(props.size) : 18;
+      const iconSize = Number(props.size) > 0 ? Number(props.size) : 18;
       return h('svg', {
-        width: size,
-        height: size,
+        width: iconSize,
+        height: iconSize,
         viewBox: '0 0 16 16',
         'shape-rendering': 'crispEdges',
         'aria-hidden': true,
