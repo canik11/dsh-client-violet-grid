@@ -12,7 +12,7 @@ dsh plugin --profile <你的 profile> add github:canik11/dsh-client-violet-grid
 
 也可以从市场安装：`dshmarket` → 主题 Tab / 插件页搜索「暗紫数码方格」。
 
-需要 DSH `>=0.2.3`：桌宠贴图由 Host 侧的 HTTP 路由提供，该路由会先向宿主的 `connection.requestRejection` 询问准入（Host/Origin 校验 + 浏览器登录凭据），`connection` 服务从 0.2.3 起才提供。
+桌宠贴图由 Host 侧的 HTTP 路由提供，路由会先向宿主的 `connection.requestRejection` 询问准入（Host/Origin 校验 + 浏览器登录凭据）；宿主没有 `connection` 服务时跳过这一步。路由只返回两张贴图，不读写任何会话数据。
 
 ## 功能
 
