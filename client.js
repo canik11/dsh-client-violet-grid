@@ -35,6 +35,11 @@ window.__ModuleLoader__.load({
     const DEFAULT_SIZE = 24;
     const MIN_SIZE = 16;
     const MAX_SIZE = 40;
+    // How far the pointer carves the field apart, as a percentage of the tuned
+    // default radius/displacement. 0 % turns the parting off entirely.
+    const DEFAULT_PUSH = 100;
+    const MIN_PUSH = 0;
+    const MAX_PUSH = 200;
     // How much the field speeds up while the agent is thinking, per effort level.
     // It is scaled by the running multiplier the user picks in the panel.
     const EFFORT_FACTOR = { off: 1, low: 1.5, high: 2, max: 2.5 };
@@ -185,7 +190,7 @@ window.__ModuleLoader__.load({
         'panel.nav': '暗紫数码方格',
         'panel.whale': '显示鲸鱼桌宠',
         'panel.whaleAria': '在输入框上方显示鲸鱼桌宠',
-        'panel.hint': '改动即时生效，并保存在本机浏览器里。执行任务时的实际加速 = 思考强度系数（off×1、low×1.5、high×2、max×2.5）× 执行倍数。帧率越高越流畅也越费电。在页面任意位置点击，鲸鱼就会从鼠标处跃出，同屏最多 3 条。',
+        'panel.hint': '改动即时生效，并保存在本机浏览器里。执行任务时的实际加速 = 思考强度系数（off×1、low×1.5、high×2、max×2.5）× 执行倍数。帧率越高越流畅也越费电。在页面任意位置点击，鲸鱼就会从鼠标处跃出，同屏最多 3 条，颜色跟随当前主题色。',
         'panel.reset': '恢复默认',
         'panel.boost': '执行倍数',
         'panel.boostAria': '执行任务时的加速倍数',
@@ -195,6 +200,8 @@ window.__ModuleLoader__.load({
         'panel.glyphSetAria': '背景里显示的字符样式',
         'panel.size': '大小',
         'panel.sizeAria': '背景字符的字号',
+        'panel.push': '排开',
+        'panel.pushAria': '鼠标排开效果的大小',
         'panel.glyphHex': '十六进制',
         'panel.glyphBinary': '二进制',
         'panel.glyphKatakana': '片假名',
@@ -246,7 +253,7 @@ window.__ModuleLoader__.load({
         'panel.nav': 'Violet Grid',
         'panel.whale': 'Show whale desk pet',
         'panel.whaleAria': 'Show the whale above the composer',
-        'panel.hint': 'Changes apply immediately and are saved in this browser. While a task runs the field speeds up by the reasoning-effort factor (off×1, low×1.5, high×2, max×2.5) times the running multiplier. Higher frame rates look smoother and cost more power. Click anywhere: a whale leaps out of the pointer, up to three at a time.',
+        'panel.hint': 'Changes apply immediately and are saved in this browser. While a task runs the field speeds up by the reasoning-effort factor (off×1, low×1.5, high×2, max×2.5) times the running multiplier. Higher frame rates look smoother and cost more power. Click anywhere: a whale leaps out of the pointer in the current theme colour, up to three at a time.',
         'panel.reset': 'Reset',
         'panel.boost': 'Running multiplier',
         'panel.boostAria': 'Extra acceleration while a task is running',
@@ -256,6 +263,8 @@ window.__ModuleLoader__.load({
         'panel.glyphSetAria': 'Which characters the backdrop shows',
         'panel.size': 'Size',
         'panel.sizeAria': 'Backdrop glyph size',
+        'panel.push': 'Parting',
+        'panel.pushAria': 'How far the pointer pushes the field apart',
         'panel.glyphHex': 'Hex',
         'panel.glyphBinary': 'Binary',
         'panel.glyphKatakana': 'Katakana',
@@ -613,6 +622,7 @@ window.__ModuleLoader__.load({
         const glyphsValue = parsed === null ? '' : String(parsed.glyphs || '');
         const fontValue = parsed === null ? '' : String(parsed.font || '');
         const sizeValue = parsed === null ? NaN : Number(parsed.size);
+        const pushValue = parsed === null ? NaN : Number(parsed.push);
         return {
           ratio: Number.isFinite(ratio) ? clamp(Math.round(ratio), 0, 100) : DEFAULT_RATIO,
           speed: Number.isFinite(speed) ? clamp(Math.round(speed), MIN_SPEED, MAX_SPEED) : DEFAULT_SPEED,
@@ -623,9 +633,10 @@ window.__ModuleLoader__.load({
           glyphs: GLYPH_IDS.indexOf(glyphsValue) >= 0 ? glyphsValue : DEFAULT_GLYPHS,
           font: FONT_IDS.indexOf(fontValue) >= 0 ? fontValue : DEFAULT_FONT,
           size: Number.isFinite(sizeValue) ? clamp(Math.round(sizeValue), MIN_SIZE, MAX_SIZE) : DEFAULT_SIZE,
+          push: Number.isFinite(pushValue) ? clamp(Math.round(pushValue), MIN_PUSH, MAX_PUSH) : DEFAULT_PUSH,
         };
       } catch (error) {
-        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS, glyphs: DEFAULT_GLYPHS, font: DEFAULT_FONT, size: DEFAULT_SIZE };
+        return { ratio: DEFAULT_RATIO, speed: DEFAULT_SPEED, color: DEFAULT_COLOR, whale: true, boost: DEFAULT_BOOST, fps: DEFAULT_FPS, glyphs: DEFAULT_GLYPHS, font: DEFAULT_FONT, size: DEFAULT_SIZE, push: DEFAULT_PUSH };
       }
     }
 
@@ -640,6 +651,7 @@ window.__ModuleLoader__.load({
       glyphs: initial.glyphs,
       font: initial.font,
       size: initial.size,
+      push: initial.push,
     };
     const listeners = new Set();
 
@@ -660,6 +672,7 @@ window.__ModuleLoader__.load({
           glyphs: state.glyphs,
           font: state.font,
           size: state.size,
+          push: state.push,
         }));
       } catch (error) {
         /* localStorage can be unavailable in hardened webviews; state still applies. */
@@ -669,7 +682,7 @@ window.__ModuleLoader__.load({
     function emit() {
       for (const listener of listeners) {
         try {
-          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps, state.glyphs, state.font, state.size);
+          listener(state.ratio, state.speed, state.color, state.whale, state.boost, state.fps, state.glyphs, state.font, state.size, state.push);
         } catch (error) {
           console.error('[violet-grid] listener failed', error);
         }
@@ -696,6 +709,8 @@ window.__ModuleLoader__.load({
       const color = String(next || '').toLowerCase();
       if (!/^#[0-9a-fA-F]{6}$/.test(color) || color === state.color) return;
       state.color = color;
+      // The click-leap whale follows the theme colour live.
+      leapTint = leapTintOf(color);
       persist();
       emit();
     }
@@ -748,6 +763,52 @@ window.__ModuleLoader__.load({
       emit();
     }
 
+    function setPush(next) {
+      const push = clamp(Math.round(Number(next)), MIN_PUSH, MAX_PUSH);
+      if (!Number.isFinite(push) || push === state.push) return;
+      state.push = push;
+      persist();
+      emit();
+    }
+
+    // The breach whale used to be a fixed violet; it now takes its hue from the
+    // backdrop colour, so a blue, teal or rose theme leaps out in its own colour.
+    function rgbOfHsl(hue, saturation, lightness) {
+      const h = (((hue % 360) + 360) % 360) / 360;
+      const s = clamp(saturation, 0, 100) / 100;
+      const l = clamp(lightness, 0, 100) / 100;
+      if (s === 0) {
+        const gray = Math.round(l * 255);
+        return { r: gray, g: gray, b: gray };
+      }
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      const channel = (t) => {
+        let value = t;
+        if (value < 0) value += 1;
+        if (value > 1) value -= 1;
+        if (value < 1 / 6) return p + (q - p) * 6 * value;
+        if (value < 1 / 2) return q;
+        if (value < 2 / 3) return p + (q - p) * (2 / 3 - value) * 6;
+        return p;
+      };
+      return {
+        r: Math.round(channel(h + 1 / 3) * 255),
+        g: Math.round(channel(h) * 255),
+        b: Math.round(channel(h - 1 / 3) * 255),
+      };
+    }
+
+    function leapTintOf(color) {
+      const { h, s } = hslOf(color === 'transparent' ? DEFAULT_COLOR : color);
+      // Same hue as the theme, lifted to a readable highlight; a grayscale
+      // backdrop keeps a neutral whale instead of an arbitrary colour.
+      const saturation = s < 8 ? 0 : Math.max(46, Math.min(88, s * 1.1));
+      return rgbOfHsl(h + 8, saturation, 58);
+    }
+
+    let leapTint = leapTintOf(state.color);
+
     /* ------------------------------------------------------------------ */
     /* field maths                                                         */
     /* ------------------------------------------------------------------ */
@@ -759,9 +820,9 @@ window.__ModuleLoader__.load({
     const SQ_HOT = 'rgb(214, 190, 255)';
     // 30 fps used to be the fixed cadence; the panel now picks the frame rate.
     const FRAME_MS_DEFAULT = 33;
-    // radius (px) inside which the pointer pushes cells away from itself
+    // Tuned default radius (px) and displacement inside which the pointer
+    // pushes cells away from itself; the "parting" slider scales both.
     const PUSH_RADIUS = 85;
-    const PUSH_RADIUS2 = PUSH_RADIUS * PUSH_RADIUS;
     const PUSH_MAX = 17;
 
     function hash2(x, y, seed) {
@@ -858,6 +919,7 @@ window.__ModuleLoader__.load({
         this.font = fontCssOf(this.fontId, this.cell * 0.84);
         this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline, spriteBox(this.cell));
         this.ratio = state.ratio;
+        this.setPush(state.push);
         this.setFrameRate(state.fps);
         this.pointer = { x: -9999, y: -9999, active: false };
         this.trail = [];
@@ -944,6 +1006,14 @@ window.__ModuleLoader__.load({
         this.font = fontCssOf(this.fontId, next * 0.84);
         this.atlas = buildGlyphAtlas(this.palette, this.glyphs, this.font, this.outline, spriteBox(next));
         if (this.width >= 2 && this.height >= 2) this.buildCells();
+        if (this.reduced) this.draw(performance.now());
+      }
+
+      setPush(percent) {
+        const scale = clamp(Number(percent) / 100, MIN_PUSH / 100, MAX_PUSH / 100);
+        this.pushRadius = PUSH_RADIUS * scale;
+        this.pushRadius2 = this.pushRadius * this.pushRadius;
+        this.pushMax = PUSH_MAX * scale;
         if (this.reduced) this.draw(performance.now());
       }
 
@@ -1150,6 +1220,8 @@ window.__ModuleLoader__.load({
         const pointer = this.pointer;
         const trail = this.trail;
         const atlas = this.atlas;
+        const pushRadius2 = this.pushRadius2;
+        const pushMax = this.pushMax;
         const span = this.rows * this.cell;
         for (let index = 0; index < cells.length; index += 1) {
           const cell = cells[index];
@@ -1213,10 +1285,10 @@ window.__ModuleLoader__.load({
             const dx = baseX - pointer.x;
             const dy = baseY - pointer.y;
             const distance2 = dx * dx + dy * dy;
-            if (distance2 < PUSH_RADIUS2) {
-              const falloff = 1 - distance2 / PUSH_RADIUS2;
+            if (distance2 < pushRadius2) {
+              const falloff = 1 - distance2 / pushRadius2;
               const distance = Math.sqrt(distance2) || 1;
-              const push = falloff * falloff * PUSH_MAX;
+              const push = falloff * falloff * pushMax;
               offsetX += (dx / distance) * push;
               offsetY += (dy / distance) * push;
               carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1));
@@ -1232,18 +1304,18 @@ window.__ModuleLoader__.load({
             const dx = baseX - point.x;
             const dy = baseY - point.y;
             const distance2 = dx * dx + dy * dy;
-            if (distance2 >= PUSH_RADIUS2) continue;
-            const falloff = 1 - distance2 / PUSH_RADIUS2;
+            if (distance2 >= pushRadius2) continue;
+            const falloff = 1 - distance2 / pushRadius2;
             const distance = Math.sqrt(distance2) || 1;
             const fade = Math.exp(-age * 3) * point.strength;
-            const push = falloff * falloff * PUSH_MAX * fade;
+            const push = falloff * falloff * pushMax * fade;
             offsetX += (dx / distance) * push;
             offsetY += (dy / distance) * push;
             carve = Math.max(carve, clamp((falloff - 0.3) / 0.7, 0, 1) * fade);
             glow += Math.exp(-Math.pow((falloff - 0.45) / 0.16, 2)) * 0.32 * fade;
           }
-          const drawX = baseX + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetX));
-          const drawY = baseY + Math.max(-PUSH_MAX - 4, Math.min(PUSH_MAX + 4, offsetY));
+          const drawX = baseX + Math.max(-pushMax - 4, Math.min(pushMax + 4, offsetX));
+          const drawY = baseY + Math.max(-pushMax - 4, Math.min(pushMax + 4, offsetY));
           alpha = alpha * (1 - carve * 0.62) + glow * (1 - carve * 0.55);
 
           if (alpha < 0.02) continue;
@@ -1293,7 +1365,8 @@ window.__ModuleLoader__.load({
 
         /* soft glow that follows the cursor */
         if (pointer.active) {
-          const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 105);
+          const glowRadius = Math.max(12, this.pushRadius + 20);
+          const glow = context.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, glowRadius);
           glow.addColorStop(0, palette.haze(0.06, 62));
           glow.addColorStop(0.6, palette.haze(0.025, 52));
           glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -1339,6 +1412,7 @@ window.__ModuleLoader__.load({
           this.renderer.setFont(state.font);
           this.renderer.setSize(state.size);
           this.renderer.setColor(state.color);
+          this.renderer.setPush(state.push);
           this.renderer.setFrameRate(state.fps);
           if (this.renderer.reduced) this.renderer.draw(performance.now());
         });
@@ -1636,7 +1710,6 @@ window.__ModuleLoader__.load({
     // One whale leaping out of every click; three at most at a time.
     const LEAP_DURATION = 2400;
     const MAX_LEAPS = 3;
-    const LEAP_COLOR = { r: 108, g: 86, b: 158 };
     let leapPixels = null;
     let leapLoading = null;
 
@@ -1720,6 +1793,8 @@ window.__ModuleLoader__.load({
             const offsetX = (index % LEAP_ATLAS.columns) * LEAP_ATLAS.width;
             const offsetY = Math.floor(index / LEAP_ATLAS.columns) * LEAP_ATLAS.height;
             const fade = Math.min(1, progress * 15, (1 - progress) * 10);
+            // Re-read each frame so a backdrop colour change retints the leap live.
+            const tint = leapTint;
             const out = frameImage.data;
             for (let y = 0; y < LEAP_ATLAS.height; y++) {
               for (let x = 0; x < LEAP_ATLAS.width; x++) {
@@ -1727,9 +1802,9 @@ window.__ModuleLoader__.load({
                 const alpha = pixels[offset + 1] / 255;
                 const target = (y * LEAP_ATLAS.width + x) * 4;
                 const shade = 0.58 + 0.42 * (pixels[offset] / 255);
-                out[target] = Math.round(LEAP_COLOR.r * shade);
-                out[target + 1] = Math.round(LEAP_COLOR.g * shade);
-                out[target + 2] = Math.round(LEAP_COLOR.b * shade);
+                out[target] = Math.round(tint.r * shade);
+                out[target + 1] = Math.round(tint.g * shade);
+                out[target + 2] = Math.round(tint.b * shade);
                 out[target + 3] = Math.round(alpha * fade * 0.52 * 255);
               }
             }
@@ -1793,7 +1868,8 @@ window.__ModuleLoader__.load({
       const [glyphSet, setLocalGlyphSet] = React.useState(state.glyphs);
       const [fontStyle, setLocalFontStyle] = React.useState(state.font);
       const [size, setLocalSize] = React.useState(state.size);
-      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps, nextGlyphs, nextFont, nextSize) => {
+      const [push, setLocalPush] = React.useState(state.push);
+      React.useEffect(() => subscribe((nextRatio, nextSpeed, nextColor, showWhale, nextBoost, nextFps, nextGlyphs, nextFont, nextSize, nextPush) => {
         setLocalRatio(nextRatio);
         setLocalSpeed(nextSpeed);
         setLocalColor(nextColor);
@@ -1803,6 +1879,7 @@ window.__ModuleLoader__.load({
         setLocalGlyphSet(nextGlyphs);
         setLocalFontStyle(nextFont);
         setLocalSize(nextSize);
+        setLocalPush(nextPush);
       }), []);
       const squares = ratio;
       const glyphs = 100 - ratio;
@@ -1855,6 +1932,20 @@ window.__ModuleLoader__.load({
             value: size,
             'aria-label': translate('panel.sizeAria'),
             onChange: (event) => setSize(event.target.value),
+          }),
+        ]),
+        h('div', { className: 'vg-panel__row vg-panel__row--push', key: 'push-row' }, [
+          h('span', { className: 'vg-panel__tag vg-panel__tag--wide', key: 'push-left' }, translate('panel.push') + ' ' + push + '%'),
+          h('input', {
+            key: 'push-range',
+            className: 'vg-panel__range',
+            type: 'range',
+            min: MIN_PUSH,
+            max: MAX_PUSH,
+            step: 5,
+            value: push,
+            'aria-label': translate('panel.pushAria'),
+            onChange: (event) => setPush(event.target.value),
           }),
         ]),
         h('div', { className: 'vg-panel__row', key: 'row' }, [
@@ -1963,6 +2054,7 @@ window.__ModuleLoader__.load({
               setGlyphs(DEFAULT_GLYPHS);
               setFont(DEFAULT_FONT);
               setSize(DEFAULT_SIZE);
+              setPush(DEFAULT_PUSH);
             },
           }, translate('panel.reset')),
         ]),

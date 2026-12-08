@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Violet Grid",
-    "description": "Deep-violet digital theme mixing small squares with hex glyphs that stream downward and part around the pointer; sliders set the mix, flow speed, frame rate and the running multiplier.",
+    "description": "Deep-violet digital theme mixing small squares with hex glyphs that stream downward and part around the pointer; sliders set the mix, flow speed, frame rate, parting size and the running multiplier. Clicking anywhere leaps out a whale in the current theme colour.",
     "detail": "docs/DETAIL.md"
   }
 }

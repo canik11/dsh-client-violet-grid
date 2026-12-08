@@ -35,7 +35,11 @@ violet-grid 主题插件的辅助脚本说明
    验证两条贴图路由的路径、GET 返回 200 + image/png、被 requestRejection 拒绝时返回 401、
    非 GET/HEAD 返回 405、HEAD 无正文。改完 index.js 后跑一下即可。
 
-7. _asar-scan.mjs / _asar-read.mjs
+7. _tint.mjs
+   只读自检：复刻 client.js 里 leapTintOf() 的算法，打印每个预设背景色对应的虎鲸颜色，
+   确认点击跃出的虎鲸跟着主题色变（紫/蓝/粉/绿/棕/灰各不同），而不是固定紫色。
+
+8. _asar-scan.mjs / _asar-read.mjs
    只读排查工具：分别在 DSH 的 app.asar 里按内容搜关键词、把某个文件导出到
    %TEMP%\vg-asar\ 方便查看。用来确认宿主 API（如 connection.requestRejection）的签名。
 
